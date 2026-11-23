@@ -1,0 +1,81 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      function hasIdClaim(shortId) {
+        return shortId is string
+          && shortId.matches('^[A-Z0-9]{6}$')
+          && existsAfter(/databases/$(database)/documents/accountIds/$(shortId))
+          && getAfter(/databases/$(database)/documents/accountIds/$(shortId)).data.claimed == true;
+      }
+
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'displayName',
+          'promiseAccepted',
+          'promiseStartedAt',
+          'dateOfBirth',
+          'gender',
+          'permanentId'
+        ])
+        && (!('displayName' in request.resource.data) || request.resource.data.displayName is string)
+        && (!('promiseAccepted' in request.resource.data) || request.resource.data.promiseAccepted is bool)
+        && (!('promiseStartedAt' in request.resource.data) || request.resource.data.promiseStartedAt is string)
+        && (!('dateOfBirth' in request.resource.data)
+          || request.resource.data.dateOfBirth.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        && (!('gender' in request.resource.data)
+          || request.resource.data.gender in ['male', 'female', 'non-binary', 'other', 'prefer-not-to-say'])
+        && (!('permanentId' in request.resource.data)
+          || hasIdClaim(request.resource.data.permanentId));
+      allow update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName',
+          'promiseAccepted',
+          'promiseStartedAt',
+          'dateOfBirth',
+          'gender',
+          'permanentId'
+        ])
+        && (!('displayName' in request.resource.data) || request.resource.data.displayName is string)
+        && (!('promiseAccepted' in request.resource.data) || request.resource.data.promiseAccepted is bool)
+        && (!('promiseStartedAt' in request.resource.data) || request.resource.data.promiseStartedAt is string)
+        && (!('dateOfBirth' in request.resource.data)
+          || request.resource.data.dateOfBirth.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        && (!('gender' in request.resource.data)
+          || request.resource.data.gender in ['male', 'female', 'non-binary', 'other', 'prefer-not-to-say'])
+        && 'permanentId' in request.resource.data
+        && (('permanentId' in resource.data
+            && request.resource.data.permanentId == resource.data.permanentId)
+          || (!('permanentId' in resource.data)
+            && hasIdClaim(request.resource.data.permanentId)));
+      allow delete: if false;
+
+      match /dailyLogs/{dayId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create: if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(['date', 'status', 'recordedAt', 'automatic'])
+          && request.resource.data.keys().hasAll(['date', 'status', 'recordedAt', 'automatic'])
+          && request.resource.data.date == dayId
+          && request.resource.data.status in ['controlled', 'relapse']
+          && request.resource.data.recordedAt is string
+          && request.resource.data.automatic is bool;
+        allow update, delete: if false;
+      }
+    }
+
+    match /accountIds/{shortId} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
+        && shortId.matches('^[A-Z0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['claimed'])
+        && request.resource.data.claimed == true
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.permanentId == shortId;
+      allow update, delete: if false;
+    }
+  }
+}
