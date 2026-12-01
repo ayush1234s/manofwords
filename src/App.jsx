@@ -452,10 +452,12 @@ function CheckInPanel({ date, today, status, entry, onChoose, saving, logs, now 
   )
 }
 
-function StreakPage({ logs, today, onBack }) {
+function StreakPage({ logs, today, displayName, onBack }) {
   const summary = summarizeLogs(logs)
   const run = controlledRun(logs, today)
   const history = [...logs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40)
+  const [selectedEntry, setSelectedEntry] = useState(null)
+  const recordedAt = selectedEntry?.recordedAt ? new Date(selectedEntry.recordedAt) : null
 
   return (
     <main className="page-shell streak-page">
@@ -495,21 +497,64 @@ function StreakPage({ logs, today, onBack }) {
         {history.length ? (
           <div className="history-list">
             {history.map((entry) => (
-              <div className="history-entry" key={entry.date}>
+              <button
+                className="history-entry"
+                key={entry.date}
+                onClick={() => setSelectedEntry(entry)}
+                type="button"
+                aria-label={`Show details for ${formatLongDate(entry.date)}`}
+              >
                 <span className={`history-icon history-${entry.status}`}>
                   {entry.status === 'controlled' ? <Check size={16} /> : <ArrowRight size={16} />}
                 </span>
                 <span className="history-day">{formatLongDate(entry.date)}</span>
                 <span className={`history-label history-label-${entry.status}`}>
-                  {entry.status === 'controlled' ? 'Controlled' : 'Relapse'}
+                  {entry.automatic ? 'Auto relapse' : entry.status === 'controlled' ? 'Controlled' : 'Relapse'}
                 </span>
-              </div>
+                <ArrowRight className="history-entry-arrow" size={15} />
+              </button>
             ))}
           </div>
         ) : (
           <div className="empty-history"><CalendarDays size={25} /><p>Your check-ins will appear here.</p></div>
         )}
       </section>
+      {selectedEntry && (
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setSelectedEntry(null)
+        }}>
+          <section className="celebration-card history-detail-card" role="dialog" aria-modal="true" aria-labelledby="history-detail-title">
+            <button className="celebration-close" onClick={() => setSelectedEntry(null)} aria-label="Close check-in details" type="button"><X size={18} /></button>
+            <div className={`result-icon result-${selectedEntry.status}`}>
+              {selectedEntry.status === 'controlled' ? <CheckCircle2 size={26} /> : <Sparkles size={25} />}
+            </div>
+            <span className="eyebrow">{selectedEntry.automatic ? 'AUTOMATIC CHECK-IN' : 'YOUR CHECK-IN'}</span>
+            <h2 id="history-detail-title">
+              {selectedEntry.automatic ? 'Automatically recorded as a relapse' : `${selectedEntry.status === 'controlled' ? 'Controlled' : 'Relapse'} check-in`}
+            </h2>
+            {selectedEntry.automatic && (
+              <p>No feedback was submitted for this day, so it was automatically recorded as a relapse.</p>
+            )}
+            <dl className="history-detail-list">
+              <div><dt>Username</dt><dd>{displayName}</dd></div>
+              <div><dt>Check-in date</dt><dd>{formatLongDate(selectedEntry.date)}</dd></div>
+              <div>
+                <dt>{selectedEntry.automatic ? 'Automatically recorded' : 'Submitted at'}</dt>
+                <dd>{recordedAt && !Number.isNaN(recordedAt.getTime())
+                  ? recordedAt.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+                  : 'Time unavailable'}</dd>
+              </div>
+              <div>
+                <dt>Choice</dt>
+                <dd>{selectedEntry.automatic
+                  ? 'No feedback submitted — relapse recorded automatically'
+                  : selectedEntry.status === 'controlled' ? 'I controlled the wrong activity' : 'I relapsed'}</dd>
+              </div>
+            </dl>
+            <button className="button button-primary" onClick={() => setSelectedEntry(null)} type="button">Done</button>
+          </section>
+        </div>
+      )}
     </main>
   )
 }
@@ -950,7 +995,7 @@ function App() {
           scheduledAt={profile.deletionScheduledAt}
         />
       ) : view === 'streaks' ? (
-        <StreakPage logs={logs} today={today} onBack={() => setView('home')} />
+        <StreakPage displayName={displayName} logs={logs} today={today} onBack={() => setView('home')} />
       ) : view === 'profile' ? (
         <ProfilePage
           onBack={() => setView('home')}
