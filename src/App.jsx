@@ -8,17 +8,24 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Coins,
   Flame,
+  Gift,
+  Home,
   LockKeyhole,
   LogOut,
   ShieldCheck,
   Sparkles,
+  Trophy,
   X,
 } from 'lucide-react'
 import {
   createUserWithEmailAndPassword,
+  getAdditionalUserInfo,
   GoogleAuthProvider,
   onAuthStateChanged,
+  RecaptchaVerifier,
+  signInWithPhoneNumber,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -34,6 +41,7 @@ import {
   setDoc,
 } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
+import { createPortal } from 'react-dom'
 import { CalendarDetails, PendingDeletionPage, ProfilePage, SettingsPage } from './AccountPages'
 import { accountDeletionBackendReady, auth, db, functions } from './firebase'
 import './App.css'
@@ -106,6 +114,13 @@ function friendlyError(error) {
     'auth/email-already-in-use': 'An account already exists for this email.',
     'auth/invalid-credential': 'That email and password combination was not recognized.',
     'auth/invalid-email': 'Enter a valid email address.',
+    'auth/invalid-phone-number': 'Enter a valid phone number in international format, such as +14155552671.',
+    'auth/missing-phone-number': 'Enter your phone number to continue.',
+    'auth/invalid-verification-code': 'That verification code is incorrect. Check the SMS and try again.',
+    'auth/code-expired': 'That verification code has expired. Request a new code.',
+    'auth/captcha-check-failed': 'Phone verification could not be completed. Refresh the page and try again.',
+    'auth/operation-not-allowed': 'Phone sign-in is not enabled for this Firebase project.',
+    'auth/quota-exceeded': 'SMS verification is temporarily unavailable for this project. Try again later.',
     'auth/popup-closed-by-user': 'The Google sign-in window was closed before finishing.',
     'auth/weak-password': 'Choose a password with at least 6 characters.',
     'auth/too-many-requests': 'Too many attempts. Please wait a moment and try again.',
@@ -143,6 +158,62 @@ function controlledRun(logs, today) {
   return count
 }
 
+function summarizeCoins(logs) {
+  const ordered = [...logs].sort((a, b) => a.date.localeCompare(b.date))
+  const ledger = []
+  let balance = 0
+  let totalEarned = 0
+  let totalDeducted = 0
+  let lifetimeControlledEarned = 0
+  let milestoneBonusAwarded = false
+
+  ordered.forEach((entry) => {
+    if (entry.status === 'controlled') {
+      balance += 40
+      totalEarned += 40
+      lifetimeControlledEarned += 40
+      ledger.push({
+        date: entry.date,
+        label: 'Controlled check-in',
+        amount: 40,
+        balance,
+        type: 'earned',
+      })
+    } else {
+      const penalty = entry.automatic ? 10 : 20
+      const deducted = Math.min(balance, penalty)
+      balance -= deducted
+      totalDeducted += deducted
+      ledger.push({
+        date: entry.date,
+        label: entry.automatic ? 'Automatic relapse' : 'Relapse',
+        amount: -deducted,
+        balance,
+        type: 'deducted',
+      })
+    }
+
+    if (!milestoneBonusAwarded && lifetimeControlledEarned >= 100_000_000) {
+      balance += 100_000
+      totalEarned += 100_000
+      milestoneBonusAwarded = true
+      ledger.push({
+        date: entry.date,
+        label: '100,000,000-coin milestone bonus',
+        amount: 100_000,
+        balance,
+        type: 'bonus',
+      })
+    }
+  })
+
+  return { balance, totalEarned, totalDeducted, lifetimeControlledEarned, ledger }
+}
+
+function formatCoins(value) {
+  return new Intl.NumberFormat().format(value)
+}
+
 function Brand() {
   return (
     <a className="brand" href="#home" aria-label="Man of Words home">
@@ -155,12 +226,19 @@ function Brand() {
   )
 }
 
-function AuthPanel({ onClose, onError, onSuccess }) {
+function AuthPanel({ authError, onClose, onError, onSuccess }) {
   const [mode, setMode] = useState('signup')
+  const [authMethod, setAuthMethod] = useState('email')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [phoneNumber, setPhoneNumber] = useState('')
+  const [verificationCode, setVerificationCode] = useState('')
+  const [confirmationResult, setConfirmationResult] = useState(null)
   const [busy, setBusy] = useState(false)
+  const recaptchaVerifier = useRef(null)
+
+  useEffect(() => () => recaptchaVerifier.current?.clear(), [])
 
   async function submit(event) {
     event.preventDefault()
@@ -190,6 +268,65 @@ function AuthPanel({ onClose, onError, onSuccess }) {
     }
   }
 
+  async function sendPhoneCode(event) {
+    event.preventDefault()
+    if (!/^\+[1-9]\d{7,14}$/.test(phoneNumber.trim())) {
+      onError('Enter your phone number in international format, including the country code (for example, +14155552671).')
+      return
+    }
+
+    setBusy(true)
+    onError('')
+    try {
+      if (!recaptchaVerifier.current) {
+        recaptchaVerifier.current = new RecaptchaVerifier(auth, 'phone-recaptcha', { size: 'invisible' })
+      }
+      const result = await signInWithPhoneNumber(auth, phoneNumber.trim(), recaptchaVerifier.current)
+      setConfirmationResult(result)
+      setVerificationCode('')
+    } catch (error) {
+      recaptchaVerifier.current?.clear()
+      recaptchaVerifier.current = null
+      onError(friendlyError(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function verifyPhoneCode(event) {
+    event.preventDefault()
+    if (!confirmationResult) return
+
+    setBusy(true)
+    onError('')
+    try {
+      const credential = await confirmationResult.confirm(verificationCode.trim())
+      if (getAdditionalUserInfo(credential)?.isNewUser) {
+        const displayName = mode === 'signup' ? name.trim() : ''
+        if (displayName) {
+          await updateProfile(credential.user, { displayName })
+        }
+        await setDoc(
+          doc(db, 'users', credential.user.uid),
+          { displayName: displayName || credential.user.displayName || '', promiseAccepted: false },
+          { merge: true },
+        )
+      }
+      onSuccess()
+    } catch (error) {
+      onError(friendlyError(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function changeAuthMethod(method) {
+    setAuthMethod(method)
+    setConfirmationResult(null)
+    setVerificationCode('')
+    onError('')
+  }
+
   async function signInWithGoogle() {
     setBusy(true)
     onError('')
@@ -216,64 +353,111 @@ function AuthPanel({ onClose, onError, onSuccess }) {
       </div>
       <h2 id="auth-title">{mode === 'signup' ? 'Start with your word.' : 'Welcome back.'}</h2>
       <p className="auth-intro">
-        {mode === 'signup'
-          ? 'Create your private account and make today count.'
-          : 'Your next choice is always yours to make.'}
+        {authMethod === 'phone'
+          ? mode === 'signup'
+            ? 'Create your private account and verify your phone number.'
+            : 'Verify your number to sign in. A new number will create an account after verification.'
+          : mode === 'signup'
+            ? 'Create your private account and make today count.'
+            : 'Your next choice is always yours to make.'}
       </p>
 
       <button className="google-button" type="button" onClick={signInWithGoogle} disabled={busy}>
         <span className="google-g" aria-hidden="true">G</span>
         Continue with Google
       </button>
-      <div className="form-divider"><span>or use email</span></div>
+      <div className="form-divider"><span>or continue with {authMethod}</span></div>
 
-      <form className="auth-form" onSubmit={submit}>
-        {mode === 'signup' && (
+      {authMethod === 'email' ? (
+        <form className="auth-form" onSubmit={submit}>
+          {mode === 'signup' && (
+            <label>
+              Your name
+              <input
+                autoComplete="name"
+                onChange={(event) => setName(event.target.value)}
+                placeholder="How should we greet you?"
+                required
+                value={name}
+              />
+            </label>
+          )}
           <label>
-            Your name
+            Email address
             <input
-              autoComplete="name"
-              onChange={(event) => setName(event.target.value)}
-              placeholder="How should we greet you?"
+              autoComplete="email"
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="you@example.com"
               required
-              value={name}
+              type="email"
+              value={email}
             />
           </label>
-        )}
-        <label>
-          Email address
-          <input
-            autoComplete="email"
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            required
-            type="email"
-            value={email}
-          />
-        </label>
-        <label>
-          Password
-          <input
-            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-            minLength="6"
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="At least 6 characters"
-            required
-            type="password"
-            value={password}
-          />
-        </label>
-        <button className="button button-primary auth-submit" disabled={busy} type="submit">
-          {busy ? 'Please wait…' : mode === 'signup' ? 'Create my account' : 'Log in'}
-          {!busy && <ArrowRight size={17} />}
-        </button>
-      </form>
+          <label>
+            Password
+            <input
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              minLength="6"
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="At least 6 characters"
+              required
+              type="password"
+              value={password}
+            />
+          </label>
+          <button className="button button-primary auth-submit" disabled={busy} type="submit">
+            {busy ? 'Please wait…' : mode === 'signup' ? 'Create my account' : 'Log in'}
+            {!busy && <ArrowRight size={17} />}
+          </button>
+        </form>
+      ) : (
+        <form className="auth-form" onSubmit={sendPhoneCode}>
+          {mode === 'signup' && (
+            <label>
+              Your name
+              <input
+                autoComplete="name"
+                onChange={(event) => setName(event.target.value)}
+                placeholder="How should we greet you?"
+                required
+                value={name}
+              />
+            </label>
+          )}
+          <label>
+            Phone number
+            <input
+              autoComplete="tel"
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              placeholder="+14155552671"
+              required
+              type="tel"
+              value={phoneNumber}
+            />
+          </label>
+          <p className="phone-auth-note">Include your country code. We’ll text you a one-time verification code.</p>
+          <button className="button button-primary auth-submit" disabled={busy} type="submit">
+            {busy ? 'Sending code…' : 'Send verification code'}
+            {!busy && <ArrowRight size={17} />}
+          </button>
+        </form>
+      )}
+      <button
+        className="auth-method-switch"
+        disabled={busy}
+        onClick={() => changeAuthMethod(authMethod === 'email' ? 'phone' : 'email')}
+        type="button"
+      >
+        {authMethod === 'email' ? 'Use phone number instead' : 'Use email instead'}
+      </button>
+      <div id="phone-recaptcha" />
 
       <p className="auth-switch">
         {mode === 'signup' ? 'Already have an account?' : 'New here?'}
         <button
           onClick={() => {
             setMode(mode === 'signup' ? 'login' : 'signup')
+            setConfirmationResult(null)
             onError('')
           }}
           type="button"
@@ -282,6 +466,47 @@ function AuthPanel({ onClose, onError, onSuccess }) {
         </button>
       </p>
       {onClose && <button className="auth-close" onClick={onClose} aria-label="Close sign in"><X size={18} /></button>}
+      {confirmationResult && createPortal(
+        <div className="modal-backdrop otp-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) {
+            setConfirmationResult(null)
+            onError('')
+          }
+        }}>
+          <section className="otp-dialog" role="dialog" aria-modal="true" aria-labelledby="otp-title">
+            <button className="celebration-close" onClick={() => { setConfirmationResult(null); onError('') }} aria-label="Close verification" type="button"><X size={18} /></button>
+            <span className="eyebrow">PHONE VERIFICATION</span>
+            <h2 id="otp-title">Enter your code.</h2>
+            <p>We sent a one-time code to <strong>{phoneNumber}</strong>.</p>
+            <form className="auth-form" onSubmit={verifyPhoneCode}>
+              <label>
+                6-digit verification code
+                <input
+                  autoComplete="one-time-code"
+                  autoFocus
+                  inputMode="numeric"
+                  maxLength="6"
+                  onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, ''))}
+                  pattern="[0-9]{6}"
+                  placeholder="000000"
+                  required
+                  value={verificationCode}
+                />
+              </label>
+              <button className="button button-primary auth-submit" disabled={busy || verificationCode.length !== 6} type="submit">
+                {busy ? 'Verifying…' : 'Verify and continue'}
+                {!busy && <ArrowRight size={17} />}
+              </button>
+            </form>
+            {authError && <p className="otp-error" role="alert">{authError}</p>}
+            <div className="otp-actions">
+              <button className="auth-method-switch" disabled={busy} onClick={sendPhoneCode} type="button">Resend code</button>
+              <button className="auth-method-switch" disabled={busy} onClick={() => { setConfirmationResult(null); setVerificationCode(''); onError('') }} type="button">Change number</button>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
     </section>
   )
 }
@@ -360,7 +585,7 @@ function Calendar({ today, logs, selectedDate, onSelectDate, visibleMonth, onMon
   )
 }
 
-function CheckInPanel({ date, today, status, entry, onChoose, saving, logs, now }) {
+function CheckInPanel({ date, today, status, entry, coinEntry, onChoose, saving, logs, now }) {
   const isToday = date === today
   const run = controlledRun(logs, today)
   const alreadyChecked = Boolean(status)
@@ -421,6 +646,14 @@ function CheckInPanel({ date, today, status, entry, onChoose, saving, logs, now 
                   ? 'Take a moment to recognize the choice you made for yourself.'
                   : 'One difficult day does not define you. Return when you’re ready.'}
               </p>
+              {coinEntry && coinEntry.amount !== 0 && (
+                <p className={`checkin-coin-note ${coinEntry.amount > 0 ? 'coin-earned' : 'coin-deducted'}`}>
+                  <Coins size={14} />
+                  {coinEntry.amount > 0
+                    ? `+${formatCoins(coinEntry.amount)} Super Coins earned today`
+                    : `${formatCoins(Math.abs(coinEntry.amount))} Super Coins deducted`}
+                </p>
+              )}
               {checkedAt && <p className="checkin-recorded">Saved today at {checkedAt}</p>}
             </>
           ) : isToday ? (
@@ -452,7 +685,7 @@ function CheckInPanel({ date, today, status, entry, onChoose, saving, logs, now 
   )
 }
 
-function StreakPage({ logs, today, displayName, onBack }) {
+function StreakPage({ logs, today, displayName, coins, onCoinsClick, onBack }) {
   const summary = summarizeLogs(logs)
   const run = controlledRun(logs, today)
   const history = [...logs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40)
@@ -487,6 +720,11 @@ function StreakPage({ logs, today, displayName, onBack }) {
           <span className="stat-value">{run}</span>
           <span className="stat-label">Current controlled run</span>
         </article>
+        <button className="stat-card stat-card-coins" onClick={onCoinsClick} type="button">
+          <span className="stat-symbol stat-coins"><Coins size={20} /></span>
+          <span className="stat-value">{formatCoins(coins.balance)}</span>
+          <span className="stat-label">Super Coins balance · View rewards</span>
+        </button>
       </section>
 
       <section className="history-card">
@@ -559,6 +797,205 @@ function StreakPage({ logs, today, displayName, onBack }) {
   )
 }
 
+function CoinsPage({ coins, onBack }) {
+  const cashOutTarget = 1_000_000
+  const voucherTarget = 100_000
+  const cashOutProgress = Math.min(coins.balance / cashOutTarget, 1) * 100
+  const voucherProgress = Math.min(coins.balance / voucherTarget, 1) * 100
+  const milestoneProgress = Math.min(coins.lifetimeControlledEarned / 100_000_000, 1) * 100
+  const rupeeValue = (coins.balance / 1000).toFixed(2)
+  const entries = [...coins.ledger].reverse()
+  const [ledgerPage, setLedgerPage] = useState(1)
+  const [cashOutDialogOpen, setCashOutDialogOpen] = useState(false)
+  const pageSize = 8
+  const pageCount = Math.max(1, Math.ceil(entries.length / pageSize))
+  const currentPage = Math.min(ledgerPage, pageCount)
+  const pageNumbers = []
+  for (let page = 1; page <= pageCount; page += 1) {
+    if (page === 1 || page === pageCount || Math.abs(page - currentPage) <= 1) pageNumbers.push(page)
+  }
+  const pageControls = pageNumbers.reduce((controls, page, index) => {
+    if (index > 0 && page - pageNumbers[index - 1] > 1) {
+      controls.push({ key: `gap-${page}`, label: '…' })
+    }
+    controls.push({ key: `page-${page}`, label: String(page), page })
+    return controls
+  }, [])
+  const visibleEntries = entries.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  const cashOutEligible = coins.balance >= cashOutTarget
+
+  return (
+    <main className="page-shell coins-page">
+      <button className="back-link" onClick={onBack} type="button"><ArrowLeft size={16} /> Back to streak</button>
+      <div className="account-page-heading coins-page-heading">
+        <span className="eyebrow">YOUR REWARDS</span>
+        <h1>Super coins.</h1>
+        <p>Every controlled day earns 40 coins. Your check-ins keep a transparent record of every award and deduction.</p>
+      </div>
+
+      <section className="coins-overview-card flex flex-col items-center rounded-xl border border-[#dfe8df] bg-gradient-to-br from-[#eef5ee] via-white to-[#f8f6ee] px-8 pt-7 text-center shadow-[0_8px_24px_rgba(27,76,54,0.07)] max-[560px]:px-[14px]">
+        <div className="coins-overview-top flex items-center gap-2.5">
+          <span className="coins-emblem grid h-11 w-11 place-items-center rounded-full border border-[#e5dcc9] bg-[#f7f1e4] text-[#9a7433]"><Coins size={24} /></span>
+          <span className="eyebrow">AVAILABLE SUPER COINS</span>
+        </div>
+        <strong className="coins-balance mt-3 text-[clamp(42px,7vw,61px)] font-extrabold leading-none tracking-[-2px]">{formatCoins(coins.balance)}</strong>
+        <span className="coins-value-estimate mt-2 text-xs">At the displayed rate: ₹{rupeeValue}</span>
+        <div className="coins-summary-stats mt-6 grid w-full grid-cols-3 gap-3 border-t px-0 py-[18px]">
+          <div className="flex flex-col gap-1"><span>Total earned</span><strong>+{formatCoins(coins.totalEarned)}</strong></div>
+          <div className="flex flex-col gap-1"><span>Total deducted</span><strong>-{formatCoins(coins.totalDeducted)}</strong></div>
+          <div className="flex flex-col gap-1"><span>Conversion rate</span><strong>1,000 = ₹1</strong></div>
+        </div>
+      </section>
+
+      <section className="coin-goals-grid my-4 grid grid-cols-1 gap-[13px] min-[561px]:grid-cols-2 min-[841px]:grid-cols-3" aria-label="Coin reward goals">
+        <article className="coin-goal-card flex min-w-0 flex-col items-start rounded-xl border border-[#dfe8df] bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="coin-goal-icon mb-4 grid h-10 w-10 place-items-center rounded-lg bg-[#eaf3ea] text-[#2a664f]"><Coins size={20} /></div>
+          <span className="eyebrow">CASH-OUT THRESHOLD</span>
+          <h2>₹1,000 cash-out target</h2>
+          <p>The stated rate of 1,000 coins per rupee would require a 1,000,000-coin balance.</p>
+          <div className="coin-progress-track mt-4 h-2 w-full overflow-hidden rounded-full bg-[#e8eee8]" role="progressbar" aria-label="Progress toward cash-out threshold" aria-valuenow={Math.round(cashOutProgress)} aria-valuemin="0" aria-valuemax="100">
+            <span className="h-full rounded-full bg-[#6b9271]" style={{ width: `${cashOutProgress}%` }} />
+          </div>
+          <small>{formatCoins(coins.balance)} / {formatCoins(cashOutTarget)} coins</small>
+          <button
+            className="button coin-unavailable-button cursor-pointer rounded-lg border-0 bg-[#2a664f] text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#1d4d3c] hover:shadow-md"
+            onClick={() => setCashOutDialogOpen(true)}
+            type="button"
+          >
+            Check cash-out
+          </button>
+          <p className="coin-service-note">Bank transfers are not enabled. Do not share bank details in this app.</p>
+        </article>
+
+        <article className="coin-goal-card flex min-w-0 flex-col items-start rounded-xl border border-[#e8e3d6] bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="coin-goal-icon mb-4 grid h-10 w-10 place-items-center rounded-lg bg-[#f7f1e4] text-[#9a7433]"><Gift size={20} /></div>
+          <span className="eyebrow">REWARD GOAL</span>
+          <h2>100,000 coins</h2>
+          <p>Amazon or Flipkart vouchers are example goals only, not guaranteed or currently redeemable prizes.</p>
+          <div className="coin-progress-track mt-4 h-2 w-full overflow-hidden rounded-full bg-[#f0ede6]" role="progressbar" aria-label="Progress toward voucher goal" aria-valuenow={Math.round(voucherProgress)} aria-valuemin="0" aria-valuemax="100">
+            <span className="h-full rounded-full bg-[#b39a69]" style={{ width: `${voucherProgress}%` }} />
+          </div>
+          <small>{formatCoins(coins.balance)} / {formatCoins(voucherTarget)} coins</small>
+        </article>
+
+        <article className="coin-goal-card coin-bonus-goal flex min-w-0 flex-col items-start rounded-xl border border-[#e8e3d6] bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
+          <div className="coin-goal-icon mb-4 grid h-10 w-10 place-items-center rounded-lg bg-[#f7f1e4] text-[#9a7433]"><Trophy size={20} /></div>
+          <span className="eyebrow">LIFETIME EARNING MILESTONE</span>
+          <h2>100,000,000 coins</h2>
+          <p>Reach this lifetime earned total to receive a 100,000-coin bonus in your tracker.</p>
+          <div className="coin-progress-track mt-4 h-2 w-full overflow-hidden rounded-full bg-[#f0ede6]" role="progressbar" aria-label="Progress toward lifetime bonus" aria-valuenow={Math.round(milestoneProgress)} aria-valuemin="0" aria-valuemax="100">
+            <span className="h-full rounded-full bg-[#b39a69]" style={{ width: `${milestoneProgress}%` }} />
+          </div>
+          <small>{formatCoins(coins.lifetimeControlledEarned)} / 100,000,000 lifetime coins earned</small>
+        </article>
+      </section>
+
+      <p className="coin-disclaimer">
+        Super coins are currently an in-app points tracker, not money or a promise of payment. Redemptions and third-party prizes require a verified rewards service and are not enabled yet.
+      </p>
+
+      <section className="history-card coin-ledger-card">
+        <div className="history-heading">
+          <div><span className="eyebrow">FULL TRANSACTION HISTORY</span><h2>Earned and deducted</h2></div>
+          <span className="history-private"><LockKeyhole size={13} /> Only you can see this</span>
+        </div>
+        {entries.length ? (
+          <div className="coin-ledger-scroll overflow-x-auto">
+            <table className="coin-ledger-table w-full border-collapse text-left">
+              <thead>
+                <tr className="bg-[#f3f6f1]">
+                  <th>Date</th><th>Activity</th><th>Coins</th><th>Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleEntries.map((entry, index) => {
+                  const tone = entry.type === 'bonus'
+                    ? 'bg-[#f7f1e4] text-[#80652f]'
+                    : entry.type === 'deducted'
+                      ? 'bg-[#f7eeea] text-[#9c5b4f]'
+                      : 'bg-[#eaf3ea] text-[#2a664f]'
+                  const ledgerTypeClass = `coin-ledger-${entry.type}`
+
+                  return (
+                    <tr className="transition-colors even:bg-[#f8faf7] hover:bg-[#eff5ee]" key={`${entry.date}-${entry.type}-${index}`}>
+                      <td><span className="text-xs font-medium text-slate-500">{dateFromKey(entry.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span></td>
+                      <td><span className={`coin-ledger-activity ${ledgerTypeClass} inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ${tone}`}>{entry.label}</span></td>
+                      <td>
+                        <span className={`coin-ledger-amount ${ledgerTypeClass} inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${tone}`}>
+                          {entry.amount > 0 ? '+' : ''}{formatCoins(entry.amount)} <Coins size={12} />
+                        </span>
+                      </td>
+                      <td><span className="font-semibold text-slate-700">{formatCoins(entry.balance)}</span></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+            <div className="coin-pagination flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-2 py-4">
+              <span className="text-xs text-slate-500">
+                Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, entries.length)} of {entries.length} entries
+              </span>
+              <nav className="flex items-center gap-1" aria-label="Coin ledger pages">
+                <button
+                  aria-label="Previous page"
+                  className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-emerald-50 disabled:opacity-40"
+                  disabled={currentPage === 1}
+                  onClick={() => setLedgerPage(currentPage - 1)}
+                  type="button"
+                ><ChevronLeft size={16} /></button>
+                {pageControls.map((item) => item.page ? (
+                  <button
+                    aria-current={currentPage === item.page ? 'page' : undefined}
+                    className={`grid h-8 min-w-8 place-items-center rounded-lg px-2 text-xs font-semibold transition ${currentPage === item.page ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-emerald-50'}`}
+                    key={item.key}
+                    onClick={() => setLedgerPage(item.page)}
+                    type="button"
+                  >{item.label}</button>
+                ) : (
+                  <span className="px-1 text-slate-400" key={item.key}>{item.label}</span>
+                ))}
+                <button
+                  aria-label="Next page"
+                  className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-emerald-50 disabled:opacity-40"
+                  disabled={currentPage === pageCount}
+                  onClick={() => setLedgerPage(currentPage + 1)}
+                  type="button"
+                ><ChevronRight size={16} /></button>
+              </nav>
+            </div>
+          </div>
+        ) : (
+          <div className="empty-history"><Coins size={25} /><p>Your coin activity will appear here after your first check-in.</p></div>
+        )}
+        <p className="coin-deduction-note">A relapse deducts up to 20 available coins; an automatic relapse deducts up to 10. The balance never goes below zero.</p>
+      </section>
+      {cashOutDialogOpen && (
+        <div className="modal-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setCashOutDialogOpen(false)
+        }}>
+          <section className="celebration-card coin-cashout-dialog" role="dialog" aria-modal="true" aria-labelledby="cashout-dialog-title">
+            <button className="celebration-close" onClick={() => setCashOutDialogOpen(false)} aria-label="Close cash-out information" type="button"><X size={18} /></button>
+            <div className="cashout-dialog-icon mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-[#f7f1e4] text-[#9a7433]">
+              <Coins size={26} />
+            </div>
+            <span className="eyebrow">{cashOutEligible ? 'BASE COIN TARGET REACHED' : 'KEEP BUILDING YOUR BALANCE'}</span>
+            <h2 id="cashout-dialog-title">
+              {cashOutEligible ? 'You’ve reached the cash-out threshold.' : 'You haven’t reached the base coin amount yet.'}
+            </h2>
+            <p>
+              {cashOutEligible
+                ? 'Your balance meets the 1,000,000-coin minimum. The payout service is not connected yet, so a bank cash-out cannot be submitted right now.'
+                : `Cash-out starts at ${formatCoins(cashOutTarget)} coins (₹1,000 at the displayed rate). You need ${formatCoins(cashOutTarget - coins.balance)} more coins to reach that threshold.`}
+            </p>
+            <p className="cashout-security-note mx-auto mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">No bank details are collected here. Cash-outs will only be available after a secure payout service is connected.</p>
+            <button className="button button-primary" onClick={() => setCashOutDialogOpen(false)} type="button">Got it</button>
+          </section>
+        </div>
+      )}
+    </main>
+  )
+}
+
 function App() {
   const [user, setUser] = useState(null)
   const [authReady, setAuthReady] = useState(false)
@@ -585,7 +1022,7 @@ function App() {
   })
   const [celebration, setCelebration] = useState(0)
   const [queuedCelebration, setQueuedCelebration] = useState(0)
-  const [checkinConfirmation, setCheckinConfirmation] = useState('')
+  const [checkinConfirmation, setCheckinConfirmation] = useState(null)
   const [dateNotice, setDateNotice] = useState('')
   const [darkMode, setDarkMode] = useState(
     () => window.localStorage.getItem('manofwords-theme') === 'dark',
@@ -664,6 +1101,7 @@ function App() {
         ), '')
         const trackingStart = profile.promiseStartedAt
           || (lastRecordedDay ? shiftDateKey(lastRecordedDay, 1) : '')
+        let recoveredAutomaticDays = []
         if (trackingStart && trackingStart < today) {
           const missedDays = []
           for (let date = trackingStart; date < today; date = shiftDateKey(date, 1)) {
@@ -694,6 +1132,9 @@ function App() {
               return { date, status: 'relapse', recordedAt, automatic: true }
             },
           )))
+          recoveredAutomaticDays = recoveredDays.filter(
+            (entry) => entry.status === 'relapse' && entry.automatic,
+          )
           nextLogs = [
             ...nextLogs.filter((entry) => !recoveredDays.some((recovered) => recovered.date === entry.date)),
             ...recoveredDays,
@@ -702,6 +1143,19 @@ function App() {
 
         if (active) {
           setLogs(nextLogs)
+          if (recoveredAutomaticDays.length) {
+            const recoveredDates = new Set(recoveredAutomaticDays.map((entry) => entry.date))
+            const autoDeductions = summarizeCoins(nextLogs).ledger.filter(
+              (entry) => recoveredDates.has(entry.date) && entry.type === 'deducted',
+            )
+            const coinDelta = autoDeductions.reduce((total, entry) => total + entry.amount, 0)
+            setCheckinConfirmation({
+              status: 'relapse',
+              automatic: true,
+              automaticCount: recoveredAutomaticDays.length,
+              coinDelta,
+            })
+          }
           setProfile(profile)
           setProfileLoaded(true)
           setPromiseAccepted(profile.promiseAccepted === true)
@@ -724,11 +1178,18 @@ function App() {
     [logs, selectedDate],
   )
   const summary = useMemo(() => summarizeLogs(logs), [logs])
+  const coins = useMemo(() => summarizeCoins(logs), [logs])
+  const todayCoinEntry = coins.ledger.find((entry) => entry.date === today && entry.type !== 'bonus')
   const displayName = profile.displayName?.trim()
     || user?.displayName?.trim()
     || user?.email?.split('@')[0]
     || 'there'
   const todayLog = logs.find((entry) => entry.date === today)
+  const checkinCoinDelta = checkinConfirmation?.coinDelta || 0
+  const checkinCoinAmount = Math.abs(checkinCoinDelta)
+  const checkinCoinPenaltyLimit = checkinConfirmation?.automatic
+    ? 10 * checkinConfirmation.automaticCount
+    : 20
 
 
   async function acceptPromise() {
@@ -787,7 +1248,12 @@ function App() {
         automatic: false,
       }]
       setLogs(updatedLogs)
-      setCheckinConfirmation(status)
+      setCheckinConfirmation({
+        status,
+        automatic: false,
+        automaticCount: 0,
+        coinDelta: status === 'controlled' ? 40 : -Math.min(coins.balance, 20),
+      })
       const nextRun = controlledRun(updatedLogs, today)
       if (status === 'controlled' && nextRun >= 7 && nextRun % 7 === 0 && nextRun > previousRun) {
         setQueuedCelebration(nextRun)
@@ -885,7 +1351,7 @@ function App() {
   }
 
   function closeCheckinConfirmation() {
-    setCheckinConfirmation('')
+    setCheckinConfirmation(null)
     if (queuedCelebration > 0) {
       setCelebration(queuedCelebration)
       setQueuedCelebration(0)
@@ -901,15 +1367,22 @@ function App() {
       <header className="site-header">
         <Brand />
         <nav className="main-nav" aria-label="Main navigation">
-          <button className={view === 'home' ? 'nav-active' : ''} onClick={() => setView('home')} type="button">Home</button>
+          <button aria-current={view === 'home' ? 'page' : undefined} aria-label="Home" className={view === 'home' ? 'nav-active' : ''} onClick={() => setView('home')} type="button"><Home className="nav-icon" size={16} /><span className="nav-label">Home</span></button>
           <button
+            aria-current={view === 'calendar' ? 'page' : undefined}
             className={view === 'calendar' ? 'nav-active' : ''}
             onClick={() => {
               if (!user) setAuthOpen(true)
               else setView(promiseAccepted ? 'calendar' : 'home')
             }}
             type="button"
-          >Calendar</button>
+          ><CalendarDays className="nav-icon" size={16} /><span className="nav-label">Calendar</span></button>
+          {user && (
+            <>
+              <button aria-current={view === 'streaks' ? 'page' : undefined} aria-label="Streak" className={view === 'streaks' ? 'nav-active' : ''} onClick={() => setView('streaks')} type="button"><Flame className="nav-icon" size={16} /><span className="nav-label">Streak</span></button>
+              <button aria-current={view === 'coins' ? 'page' : undefined} aria-label="Super coins" className={view === 'coins' ? 'nav-active' : ''} onClick={() => setView('coins')} type="button"><Coins className="nav-icon" size={16} /><span className="nav-label">Super coins</span></button>
+            </>
+          )}
         </nav>
         <div className="header-actions">
           {user ? (
@@ -995,7 +1468,9 @@ function App() {
           scheduledAt={profile.deletionScheduledAt}
         />
       ) : view === 'streaks' ? (
-        <StreakPage displayName={displayName} logs={logs} today={today} onBack={() => setView('home')} />
+        <StreakPage coins={coins} displayName={displayName} logs={logs} today={today} onBack={() => setView('home')} onCoinsClick={() => setView('coins')} />
+      ) : view === 'coins' ? (
+        <CoinsPage coins={coins} onBack={() => setView('streaks')} />
       ) : view === 'profile' ? (
         <ProfilePage
           onBack={() => setView('home')}
@@ -1110,6 +1585,7 @@ function App() {
                     visibleMonth={visibleMonth}
                   />
                   <CheckInPanel
+                    coinEntry={todayCoinEntry}
                     date={selectedDate}
                     entry={todayLog}
                     logs={logs}
@@ -1146,7 +1622,7 @@ function App() {
       {authOpen && !user && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false) }}>
           <div className="auth-modal">
-            <AuthPanel onClose={() => setAuthOpen(false)} onError={setAuthError} onSuccess={() => setAuthOpen(false)} />
+            <AuthPanel authError={authError} onClose={() => setAuthOpen(false)} onError={setAuthError} onSuccess={() => setAuthOpen(false)} />
             {authError && <p className="auth-error" role="alert">{authError}</p>}
           </div>
         </div>
@@ -1189,15 +1665,38 @@ function App() {
         >
           <section className="checkin-confirmation-card" role="dialog" aria-modal="true" aria-labelledby="checkin-confirmation-title">
             <button className="celebration-close" onClick={closeCheckinConfirmation} aria-label="Close check-in confirmation" type="button"><X size={18} /></button>
-            <svg className="animated-check" viewBox="0 0 64 64" role="img" aria-label="Saved">
-              <circle className="animated-check-circle" cx="32" cy="32" r="28" />
-              <path className="animated-check-path" d="M18 33.5 27 42l19-20" />
-            </svg>
-            <span className="eyebrow">TODAY’S CHOICE IS LOCKED</span>
-            <h2 id="checkin-confirmation-title">Check-in saved</h2>
+            <div
+              className={`coin-reward-animation ${checkinCoinDelta > 0 ? 'coin-reward-credit' : checkinCoinDelta < 0 ? 'coin-reward-deduction' : 'coin-reward-empty'}`}
+              aria-hidden="true"
+            >
+              <span className="coin-drop coin-drop-one"><Coins size={19} /></span>
+              <span className="coin-drop coin-drop-two"><Coins size={23} /></span>
+              <span className="coin-drop coin-drop-three"><Coins size={16} /></span>
+              <span className="coin-drop-target"><Coins size={34} /></span>
+            </div>
+            <span className="eyebrow">{checkinConfirmation.automatic ? 'MISSED DAY RECORDED' : 'TODAY’S CHOICE IS LOCKED'}</span>
+            <h2 id="checkin-confirmation-title">
+              {checkinConfirmation.automatic
+                ? 'Automatic relapse recorded'
+                : 'Check-in saved'}
+            </h2>
+            <div className={`checkin-coin-total ${checkinCoinDelta > 0 ? 'coin-total-credit' : checkinCoinDelta < 0 ? 'coin-total-deduction' : 'coin-total-empty'}`}>
+              <strong>{checkinCoinDelta > 0 ? '+' : checkinCoinDelta < 0 ? '−' : ''}{formatCoins(checkinCoinAmount)}</strong>
+              <span>Super Coins {checkinCoinDelta > 0 ? 'credited' : 'deducted'}</span>
+            </div>
             <p>
-              Your <strong>{checkinConfirmation === 'controlled' ? 'Controlled' : 'Relapse'}</strong> choice has been recorded. You can make your next check-in when a new day begins.
+              {checkinConfirmation.automatic
+                ? `${checkinConfirmation.automaticCount} missed ${checkinConfirmation.automaticCount === 1 ? 'day was' : 'days were'} automatically recorded as relapse.`
+                : <>Your <strong>{checkinConfirmation.status === 'controlled' ? 'Controlled' : 'Relapse'}</strong> choice has been recorded. You can make your next check-in when a new day begins.</>}
             </p>
+            <p className="checkin-coin-explanation">
+              {checkinCoinDelta > 0
+                ? `${formatCoins(checkinCoinAmount)} coins have been added to your balance.`
+                : checkinCoinDelta < 0
+                  ? `${formatCoins(checkinCoinAmount)} coins deducted from your available balance${checkinCoinAmount < checkinCoinPenaltyLimit ? '; the balance cannot go below zero' : ''}.`
+                  : 'There were no coins available to deduct from your balance.'}
+            </p>
+            <strong className="checkin-balance-now">Balance now: {formatCoins(coins.balance)} Super Coins</strong>
             <button className="button button-primary" onClick={closeCheckinConfirmation} type="button">Done</button>
           </section>
         </div>

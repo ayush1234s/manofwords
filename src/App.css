@@ -624,6 +624,79 @@
   font-weight: 700;
 }
 
+.auth-method-switch {
+  display: block;
+  margin: 14px auto 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.auth-method-switch:disabled {
+  opacity: .5;
+}
+
+.phone-auth-note {
+  margin: -5px 0 0;
+  color: #7c8780;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.otp-backdrop {
+  z-index: 60;
+}
+
+.otp-dialog {
+  position: relative;
+  width: min(100%, 410px);
+  padding: 35px 38px 30px;
+  border: 1px solid rgba(222, 229, 220, .8);
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 28px 80px rgba(13, 35, 25, .22);
+}
+
+.otp-dialog h2 {
+  margin: 18px 0 7px;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -1px;
+}
+
+.otp-dialog > p {
+  margin: 0 0 22px;
+  color: #7c8780;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.otp-dialog > p strong {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.otp-error {
+  margin: 12px 0 0 !important;
+  color: #9b4239 !important;
+}
+
+.otp-actions {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+
+.otp-actions .auth-method-switch {
+  margin-top: 16px;
+}
+
 .auth-close {
   position: absolute;
   top: 13px;
@@ -1861,6 +1934,138 @@
   background: #fff;
   box-shadow: 0 28px 80px rgba(13, 35, 25, .22);
   text-align: center;
+}
+
+.coin-reward-animation {
+  position: relative;
+  display: grid;
+  width: 150px;
+  height: 91px;
+  place-items: end center;
+  margin-bottom: 7px;
+  color: #b18a45;
+}
+
+.coin-drop-target {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid #e5dcc9;
+  border-radius: 50%;
+  background: #f7f1e4;
+  color: #9a7433;
+  box-shadow: 0 5px 14px rgba(111, 84, 37, .1);
+}
+
+.coin-drop {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  opacity: 0;
+  animation: coin-drop-in .95s cubic-bezier(.2, .75, .3, 1) forwards;
+}
+
+.coin-drop-one {
+  margin-left: -36px;
+  animation-delay: .08s;
+}
+
+.coin-drop-two {
+  margin-left: -10px;
+  animation-delay: .23s;
+}
+
+.coin-drop-three {
+  margin-left: 22px;
+  animation-delay: .38s;
+}
+
+.coin-reward-credit .coin-drop {
+  color: #b18a45;
+}
+
+.coin-reward-credit .coin-drop-target {
+  animation: coin-target-pop .4s 1s ease-out both;
+}
+
+.coin-reward-deduction .coin-drop,
+.coin-reward-empty .coin-drop {
+  color: #a8564a;
+  animation-name: coin-drop-out;
+}
+
+.coin-reward-empty .coin-drop {
+  display: none;
+}
+
+.coin-reward-deduction .coin-drop-target,
+.coin-reward-empty .coin-drop-target {
+  border-color: #ead8d2;
+  background: #f7eeea;
+  color: #a8564a;
+}
+
+@keyframes coin-drop-in {
+  0% { opacity: 0; transform: translateY(-42px) rotate(-35deg) scale(.7); }
+  60% { opacity: 1; transform: translateY(28px) rotate(12deg) scale(1.05); }
+  78% { transform: translateY(20px) rotate(-5deg) scale(.95); }
+  100% { opacity: 0; transform: translateY(38px) rotate(0) scale(.85); }
+}
+
+@keyframes coin-drop-out {
+  0% { opacity: 0; transform: translateY(-12px) rotate(0) scale(.8); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(45px) rotate(90deg) scale(.75); }
+}
+
+@keyframes coin-target-pop {
+  45% { transform: scale(1.13); }
+  100% { transform: scale(1); }
+}
+
+.checkin-coin-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 7px;
+  margin: 0 0 13px;
+  padding: 8px 14px;
+  border-radius: 24px;
+}
+
+.checkin-coin-total strong {
+  font-family: var(--serif);
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.checkin-coin-total span {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.coin-total-credit {
+  background: #eaf3ea;
+  color: #2a664f;
+}
+
+.coin-total-deduction,
+.coin-total-empty {
+  background: #f7eeea;
+  color: #9c5b4f;
+}
+
+.checkin-confirmation-card .checkin-coin-explanation {
+  margin: -9px auto 13px;
+  font-size: 10px;
+}
+
+.checkin-balance-now {
+  display: block;
+  margin: 0 0 17px;
+  color: #78827c;
+  font-size: 10px;
 }
 
 .animated-check {
@@ -3267,8 +3472,9 @@
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+}
 
-  @media (max-width: 560px) {
+@media (max-width: 560px) {
     .calendar-page {
       padding-top: 28px;
     }
@@ -3332,5 +3538,470 @@
     .pending-page-card h1 {
       font-size: 22px;
     }
-  }
 }
+
+  .nav-icon {
+    display: none;
+  }
+
+  .stat-card-coins {
+    width: 100%;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+    transition: border-color 150ms ease, transform 150ms ease;
+  }
+
+  .stat-card-coins:hover {
+    border-color: #b7c8b7;
+    transform: translateY(-1px);
+  }
+
+  .stat-coins {
+    background: #f7f1e4;
+    color: #b18a45;
+  }
+
+  .stat-coins {
+    width: 37px;
+    height: 37px;
+    grid-row: span 2;
+  }
+
+  .checkin-coin-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 12px 0 0 !important;
+    padding: 7px 10px;
+    border-radius: 20px;
+    font-size: 10px !important;
+    font-weight: 700;
+  }
+
+  .checkin-coin-note.coin-earned {
+    background: #eaf3ea;
+    color: #39724f;
+  }
+
+  .checkin-coin-note.coin-deducted {
+    background: #f8eeea;
+    color: #a35b4e;
+  }
+
+  .coins-page {
+    padding: 31px 0 70px;
+  }
+
+  .coins-page-heading {
+    padding-top: 20px;
+  }
+
+  .coins-overview-top {
+    color: #77877b;
+  }
+
+  .coins-value-estimate {
+    color: #818b80;
+  }
+
+  .coins-balance {
+    color: #2e4436;
+    font-family: var(--serif);
+  }
+
+  .coins-summary-stats {
+    border-top: 1px solid #e6e9e1;
+  }
+
+  .coins-summary-stats div {
+    min-width: 0;
+  }
+
+  .coins-summary-stats div + div {
+    border-left: 1px solid #e6e9e1;
+  }
+
+  .coins-summary-stats span,
+  .coins-summary-stats strong {
+    font-size: 10px;
+  }
+
+  .coins-summary-stats span {
+    color: #89938b;
+  }
+
+  .coins-summary-stats strong {
+    color: #405448;
+  }
+
+  .coin-goals-grid {
+    width: 100%;
+  }
+
+  .coin-goal-icon {
+    flex: 0 0 auto;
+  }
+
+  .coin-goal-card .eyebrow {
+    color: #78877c;
+    font-size: 8px;
+  }
+
+  .coin-goal-card h2 {
+    margin: 7px 0 5px;
+    color: #314438;
+    font-family: var(--serif);
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .coin-goal-card > p {
+    min-height: 52px;
+    margin: 0;
+    color: #818b83;
+    font-size: 10px;
+    line-height: 1.6;
+  }
+
+  .coin-progress-track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    transition: width 180ms ease;
+  }
+
+  .coin-goal-card > small {
+    margin-top: 7px;
+    color: #919b92;
+    font-size: 9px;
+    line-height: 1.5;
+  }
+
+  .coin-unavailable-button {
+    width: 100%;
+    min-height: 38px;
+    margin-top: 12px;
+    padding: 0 9px;
+    font-size: 10px;
+  }
+
+  .coin-service-note {
+    min-height: 0 !important;
+    margin-top: 8px !important;
+    color: #9a776f !important;
+    font-size: 9px !important;
+  }
+
+  .coin-disclaimer {
+    margin: 16px 0;
+    padding: 12px 15px;
+    border: 1px solid #e9e3d5;
+    border-radius: 4px;
+    background: #fbf9f3;
+    color: #77786e;
+    font-size: 10px;
+    line-height: 1.6;
+  }
+
+  .coin-ledger-card {
+    padding-bottom: 12px;
+  }
+
+  .coin-cashout-dialog {
+    border-color: #f0dfc7;
+    background: linear-gradient(145deg, #fffdf6, #f8fffb 55%, #f6f7ff);
+  }
+
+  .cashout-security-note {
+    border: 1px solid #e6ebe7;
+  }
+
+  .coin-ledger-table th,
+  .coin-ledger-table td {
+    padding: 12px 8px;
+    border-bottom: 1px solid #edf0eb;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .coin-ledger-table th {
+    color: #8d978f;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+  }
+
+  .coin-ledger-table td {
+    color: #58665c;
+  }
+
+  .coin-ledger-table td:nth-child(2) {
+    width: 48%;
+    white-space: normal;
+  }
+
+  .coin-ledger-table td:nth-child(n + 3) {
+    text-align: right;
+  }
+
+  .coin-deduction-note {
+    margin: 10px 0 0;
+    color: #919b92;
+    font-size: 9px;
+    line-height: 1.6;
+  }
+
+  :root[data-theme='dark'] .coin-ledger-earned {
+    background: #294435;
+    color: #abd0b2;
+  }
+
+  :root[data-theme='dark'] .coin-ledger-deducted {
+    background: #49312d;
+    color: #e1aaa0;
+  }
+
+  :root[data-theme='dark'] .coin-ledger-bonus {
+    background: #49402a;
+    color: #e6ca82;
+  }
+
+  :root[data-theme='dark'] .coin-pagination {
+    border-color: #34443a;
+  }
+
+  :root[data-theme='dark'] .coin-pagination > span,
+  :root[data-theme='dark'] .coin-pagination nav button:not([aria-current='page']),
+  :root[data-theme='dark'] .coin-pagination nav > span {
+    color: #a1afa4;
+  }
+
+  :root[data-theme='dark'] .coin-pagination nav button:not([aria-current='page']) {
+    border-color: #435449;
+    background: #253129;
+  }
+
+  :root[data-theme='dark'] .coin-ledger-table thead tr {
+    background: linear-gradient(90deg, #253129, #20332a, #202f32);
+  }
+
+  :root[data-theme='dark'] .coin-ledger-table tbody tr:nth-child(even) {
+    background: #202a23;
+  }
+
+  :root[data-theme='dark'] .coin-ledger-table tbody tr:hover {
+    background: #26392c;
+  }
+
+  :root[data-theme='dark'] .coin-ledger-table td:first-child span {
+    color: #a1afa4;
+  }
+
+  :root[data-theme='dark'] .coin-ledger-table td:last-child span {
+    color: #dce6dd;
+  }
+
+  :root[data-theme='dark'] .cashout-security-note {
+    color: #a1afa4;
+  }
+
+  :root[data-theme='dark'] .cashout-dialog-icon {
+    background: #393325;
+    color: #ddbd77;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .3);
+  }
+
+  :root[data-theme='dark'] .coin-cashout-dialog {
+    border-color: #4a4536;
+    background: linear-gradient(145deg, #252920, #1d2821 55%, #222431);
+  }
+
+  :root[data-theme='dark'] .cashout-security-note {
+    border-color: #34443a;
+    background: #202b23;
+  }
+
+  :root[data-theme='dark'] .stat-coins,
+  :root[data-theme='dark'] .coin-goal-icon,
+  :root[data-theme='dark'] .coins-emblem {
+    border-color: #574d37;
+    background: #393325;
+    color: #ddbd77;
+  }
+
+  :root[data-theme='dark'] .coins-overview-card {
+    border-color: #34443a;
+    background: linear-gradient(135deg, #1d2821 0%, #252b22 100%);
+  }
+
+  :root[data-theme='dark'] .coins-balance,
+  :root[data-theme='dark'] .coins-summary-stats strong,
+  :root[data-theme='dark'] .coin-goal-card h2 {
+    color: #dce6dd;
+  }
+
+  :root[data-theme='dark'] .coins-value-estimate,
+  :root[data-theme='dark'] .coins-overview-top,
+  :root[data-theme='dark'] .coins-summary-stats span,
+  :root[data-theme='dark'] .coin-goal-card .eyebrow,
+  :root[data-theme='dark'] .coin-goal-card > p,
+  :root[data-theme='dark'] .coin-goal-card > small,
+  :root[data-theme='dark'] .coin-deduction-note {
+    color: #a1afa4;
+  }
+
+  :root[data-theme='dark'] .coins-summary-stats,
+  :root[data-theme='dark'] .coins-summary-stats div + div,
+  :root[data-theme='dark'] .coin-ledger-table th,
+  :root[data-theme='dark'] .coin-ledger-table td {
+    border-color: #34443a;
+  }
+
+  :root[data-theme='dark'] .coin-goal-card {
+    border-color: #34443a;
+    background: #1d2821;
+  }
+
+  :root[data-theme='dark'] .coin-progress-track {
+    background: #354238;
+  }
+
+  :root[data-theme='dark'] .coin-disclaimer {
+    border-color: #514638;
+    background: #2b2921;
+    color: #c1bba8;
+  }
+
+  :root[data-theme='dark'] .coin-service-note {
+    color: #d0a49b !important;
+  }
+
+  :root[data-theme='dark'] .coin-ledger-table td {
+    color: #c0ccc2;
+  }
+
+  :root[data-theme='dark'] .checkin-coin-note.coin-earned {
+    background: #294435;
+    color: #abd0b2;
+  }
+
+  :root[data-theme='dark'] .checkin-coin-note.coin-deducted {
+    background: #49312d;
+    color: #e1aaa0;
+  }
+
+  :root[data-theme='dark'] .coin-total-credit {
+    background: #294435;
+    color: #abd0b2;
+  }
+
+  :root[data-theme='dark'] .coin-total-deduction,
+  :root[data-theme='dark'] .coin-total-empty {
+    background: #49312d;
+    color: #e1aaa0;
+  }
+
+  :root[data-theme='dark'] .coin-drop-target {
+    border-color: #574d37;
+    background: #393325;
+    color: #ddbd77;
+  }
+
+  :root[data-theme='dark'] .coin-reward-deduction .coin-drop-target,
+  :root[data-theme='dark'] .coin-reward-empty .coin-drop-target {
+    border-color: #64423a;
+    background: #30231f;
+    color: #efaaa0;
+  }
+
+  :root[data-theme='dark'] .coin-reward-credit .coin-drop {
+    color: #ddbd77;
+  }
+
+  :root[data-theme='dark'] .checkin-balance-now {
+    color: #a1afa4;
+  }
+
+  @media (max-width: 840px) {
+    .main-nav {
+      gap: 15px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .site-header {
+      grid-template-columns: auto 1fr auto;
+    }
+
+    .main-nav {
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .main-nav button {
+      display: grid;
+      width: 25px;
+      height: 32px;
+      place-items: center;
+      padding: 5px 0;
+    }
+
+    .nav-icon {
+      display: block;
+    }
+
+    .nav-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    .streak-chip {
+      display: none;
+    }
+
+    .stats-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .stat-card {
+      grid-template-columns: 35px minmax(0, 1fr);
+      column-gap: 7px;
+      padding: 10px;
+    }
+
+    .stat-label {
+      font-size: 8px;
+      line-height: 1.35;
+    }
+
+    .stat-coins {
+      width: 32px;
+      height: 32px;
+    }
+
+    .coins-summary-stats {
+      gap: 5px;
+    }
+
+    .coins-summary-stats span,
+    .coins-summary-stats strong {
+      font-size: 8px;
+    }
+
+    .coin-goal-card > p {
+      min-height: 0;
+    }
+
+    .coin-ledger-table th,
+    .coin-ledger-table td {
+      padding: 10px 6px;
+      font-size: 9px;
+    }
+  }
