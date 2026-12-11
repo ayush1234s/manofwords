@@ -754,6 +754,12 @@
   font-size: 13px;
 }
 
+.welcome-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .welcome-streak {
   display: flex;
   min-width: 184px;
@@ -804,6 +810,104 @@
   color: #9aa49c;
 }
 
+.welcome-coins {
+  display: flex;
+  min-width: 184px;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 1px solid #e3e9e1;
+  border-radius: 5px;
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+
+.welcome-coins:hover {
+  border-color: #bacabd;
+  transform: translateY(-1px);
+}
+
+.welcome-coins-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: #f7f1e4;
+  color: #b18a45;
+}
+
+.welcome-coins strong,
+.welcome-coins small {
+  display: block;
+}
+
+.welcome-coins strong {
+  color: #344a3c;
+  font-size: 13px;
+}
+
+.welcome-coins small {
+  margin-top: 3px;
+  color: #909890;
+  font-size: 9px;
+}
+
+.welcome-coins > svg:last-child {
+  margin-left: auto;
+  color: #9aa49c;
+}
+
+.home-reward-card {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  margin: 0 0 26px;
+  padding: 23px 26px;
+  border: 1px solid #dfe8df;
+  border-radius: 9px;
+  background: linear-gradient(110deg, #edf5ed, #fffaf0);
+  box-shadow: 0 8px 24px rgba(27, 76, 54, .06);
+}
+
+.home-reward-icon {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  border: 1px solid #e7dcc1;
+  border-radius: 16px;
+  background: #f7f1e4;
+  color: #9a7433;
+}
+
+.home-reward-copy .eyebrow {
+  color: #77877b;
+  font-size: 8px;
+}
+
+.home-reward-copy h2 {
+  margin: 5px 0 4px;
+  color: #294334;
+  font-family: var(--serif);
+  font-size: clamp(18px, 2.5vw, 23px);
+  letter-spacing: -.5px;
+}
+
+.home-reward-copy p {
+  margin: 0;
+  color: #78827c;
+  font-size: 11px;
+}
+
+.home-reward-button {
+  min-width: 150px;
+}
+
 .streak-chip {
   display: flex;
   min-width: 57px;
@@ -818,6 +922,28 @@
   cursor: pointer;
   font-size: 12px;
   font-weight: 700;
+}
+
+.coins-chip {
+  display: flex;
+  min-width: 57px;
+  height: 35px;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid #e8e3d6;
+  border-radius: 20px;
+  background: #faf8f1;
+  color: #9a7433;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.coins-chip:hover {
+  border-color: #d7c79f;
+  background: #f7f1e4;
 }
 
 .header-avatar {
@@ -1879,6 +2005,370 @@
   letter-spacing: -1px;
 }
 
+.coin-cashout-dialog {
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+.cashout-balance {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid #e4e9e3;
+  border-radius: 9px;
+  background: #f7faf6;
+  color: #748178;
+  font-size: 11px;
+}
+
+.cashout-balance strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #344a3c;
+  font-size: 15px;
+}
+
+.cashout-balance strong svg {
+  color: #b18a45;
+}
+
+.upi-apps {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 16px;
+}
+
+.upi-app {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e8ebe6;
+  border-radius: 50%;
+  background: #fff;
+  color: #315e46;
+  font-size: 9px;
+  font-weight: 800;
+}
+
+.upi-app-mark {
+  color: #6b7897;
+  font-size: 7px;
+}
+
+.upi-app-google {
+  color: #4285f4;
+  font-size: 14px;
+}
+
+.upi-app-phone {
+  background: #f5efff;
+  color: #673ab7;
+  font-size: 12px;
+}
+
+.upi-app-paytm {
+  color: #168fc4;
+  font-size: 6px;
+}
+
+.upi-apps-caption {
+  margin-left: 3px;
+  color: #859087;
+  font-size: 9px;
+}
+
+.cashout-form {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+
+.cashout-form > label {
+  color: #5f6e63;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.cashout-form > input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #dfe6df;
+  border-radius: 6px;
+  background: #fff;
+  color: #344a3c;
+  font-size: 12px;
+}
+
+.cashout-form > input::placeholder {
+  color: #a0aaa2;
+}
+
+.cashout-conversion {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 3px;
+  padding: 10px 0;
+  border-top: 1px solid #e9ede8;
+  color: #68776c;
+  font-size: 10px;
+}
+
+.cashout-conversion small {
+  display: block;
+  margin-top: 3px;
+  color: #929c94;
+  font-size: 8px;
+}
+
+.cashout-conversion strong {
+  color: #2a664f;
+  font-size: 17px;
+}
+
+.cashout-form .cashout-threshold-note,
+.cashout-form .cashout-result {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.cashout-form .cashout-threshold-note {
+  color: #8c7650;
+}
+
+.cashout-form .cashout-result {
+  color: #8a5d39;
+}
+
+.cashout-form > .button {
+  width: 100%;
+  min-height: 42px;
+  margin-top: 2px;
+}
+
+.cashout-security-note {
+  margin-bottom: 0 !important;
+}
+
+.rewards-page {
+  padding: 31px 0 70px;
+}
+
+.not-found-page {
+  display: grid;
+  min-height: calc(100vh - 80px);
+  place-items: center;
+  padding: 32px 20px;
+  text-align: center;
+}
+
+.not-found-page section {
+  max-width: 460px;
+}
+
+.not-found-page h1 {
+  margin: 8px 0;
+  color: #294334;
+  font-family: var(--serif);
+  font-size: clamp(27px, 5vw, 38px);
+}
+
+.not-found-page p {
+  margin: 0;
+  color: #78827c;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.not-found-page .button {
+  margin-top: 18px;
+  text-decoration: none;
+}
+
+.rewards-page-heading {
+  padding-top: 20px;
+}
+
+.reward-list {
+  display: grid;
+  gap: 16px;
+}
+
+.reward-detail-card {
+  padding: clamp(20px, 4vw, 32px);
+  border: 1px solid #e3e9e1;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #fff, #f8fbf7);
+  box-shadow: 0 8px 26px rgba(27, 76, 54, .06);
+}
+
+.reward-detail-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.reward-detail-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: #f7f1e4;
+  color: #9a7433;
+}
+
+.reward-detail-header .eyebrow {
+  color: #77877b;
+  font-size: 8px;
+}
+
+.reward-detail-header h2 {
+  margin: 4px 0 2px;
+  color: #294334;
+  font-family: var(--serif);
+  font-size: clamp(18px, 3vw, 23px);
+}
+
+.reward-detail-header p {
+  margin: 0;
+  color: #78827c;
+  font-size: 12px;
+}
+
+.reward-coupon {
+  margin-top: 22px;
+  padding: 14px;
+  border: 1px dashed #cbd8cc;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.reward-coupon > span {
+  color: #78877c;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .8px;
+}
+
+.reward-coupon > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.reward-coupon code {
+  overflow-wrap: anywhere;
+  color: #294334;
+  font-family: 'DM Sans', 'Segoe UI', sans-serif;
+  font-size: clamp(14px, 3vw, 19px);
+  font-weight: 700;
+  letter-spacing: .7px;
+}
+
+.reward-coupon button {
+  display: inline-flex;
+  min-height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid #dfe6df;
+  border-radius: 6px;
+  background: #f8faf7;
+  color: #45634e;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.reward-expiry {
+  margin: 10px 0 0;
+  color: #8a6650;
+  font-size: 10px;
+}
+
+.reward-redemption-note {
+  margin: 18px 0 0;
+  color: #78827c;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.reward-copy-error {
+  margin: 8px 0 0;
+  color: #a45e50;
+  font-size: 10px;
+}
+
+.reward-terms {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e6e9e3;
+  color: #68776c;
+}
+
+.reward-terms summary {
+  cursor: pointer;
+  color: #405448;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.reward-terms ul {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-left: 18px;
+}
+
+.reward-terms li {
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.rewards-empty {
+  padding: 28px;
+  text-align: center;
+}
+
+.rewards-empty > svg {
+  color: #b18a45;
+}
+
+.rewards-empty h2 {
+  margin: 10px 0 6px;
+  color: #344a3c;
+  font-family: var(--serif);
+  font-size: 19px;
+}
+
+.rewards-empty p,
+.rewards-verification-note {
+  color: #78827c;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.rewards-empty p {
+  margin: 0;
+}
+
+.rewards-verification-note {
+  margin: 14px 0 0;
+}
+
 .celebration-card p {
   margin: 0 auto 20px;
   color: #7d887f;
@@ -2271,8 +2761,48 @@
     font-size: 10px;
   }
 
+  .coins-chip {
+    display: none;
+  }
+
   .streak-chip svg {
     width: 14px;
+  }
+
+  .welcome-shortcuts {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .welcome-streak,
+  .welcome-coins {
+    min-width: 0;
+    flex: 1 1 155px;
+    gap: 8px;
+    padding: 9px;
+  }
+
+  .home-reward-card {
+    grid-template-columns: 42px minmax(0, 1fr);
+    gap: 12px;
+    padding: 15px;
+  }
+
+  .home-reward-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .home-reward-copy p {
+    font-size: 9px;
+    line-height: 1.5;
+  }
+
+  .home-reward-button {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 42px;
   }
 
   .landing {
@@ -2393,6 +2923,11 @@
     margin-bottom: 20px;
   }
 
+  .welcome-shortcuts {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
   .welcome-row h1 {
     font-size: 30px;
   }
@@ -2401,8 +2936,10 @@
     font-size: 11px;
   }
 
-  .welcome-streak {
-    min-width: 180px;
+  .welcome-streak,
+  .welcome-coins {
+    min-width: 0;
+    flex: 1 1 155px;
   }
 
   .promise-card {
@@ -3276,6 +3813,83 @@
   background: rgba(22, 30, 25, .96);
 }
 
+:root[data-theme='dark'] .coins-chip {
+  border-color: #574d37;
+  background: #393325;
+  color: #ddbd77;
+}
+
+:root[data-theme='dark'] .home-reward-card {
+  border-color: #34443a;
+  background: linear-gradient(110deg, #1d2821, #252920);
+}
+
+:root[data-theme='dark'] .home-reward-copy h2 {
+  color: #dce6dd;
+}
+
+:root[data-theme='dark'] .home-reward-copy p {
+  color: #a1afa4;
+}
+
+:root[data-theme='dark'] .not-found-page h1 {
+  color: #dce6dd;
+}
+
+:root[data-theme='dark'] .not-found-page p {
+  color: #a1afa4;
+}
+
+:root[data-theme='dark'] .home-reward-icon {
+  border-color: #574d37;
+  background: #393325;
+  color: #ddbd77;
+}
+
+:root[data-theme='dark'] .reward-detail-card {
+  border-color: #34443a;
+  background: linear-gradient(145deg, #1d2821, #202b23);
+}
+
+:root[data-theme='dark'] .reward-detail-header h2,
+:root[data-theme='dark'] .reward-coupon code,
+:root[data-theme='dark'] .rewards-empty h2 {
+  color: #dce6dd;
+}
+
+:root[data-theme='dark'] .reward-detail-header p,
+:root[data-theme='dark'] .reward-redemption-note,
+:root[data-theme='dark'] .reward-terms,
+:root[data-theme='dark'] .reward-terms summary,
+:root[data-theme='dark'] .rewards-empty p,
+:root[data-theme='dark'] .rewards-verification-note {
+  color: #a1afa4;
+}
+
+:root[data-theme='dark'] .reward-coupon {
+  border-color: #435449;
+  background: #202b23;
+}
+
+:root[data-theme='dark'] .reward-coupon button {
+  border-color: #435449;
+  background: #253129;
+  color: #c4d9c8;
+}
+
+:root[data-theme='dark'] .reward-terms {
+  border-color: #34443a;
+}
+
+:root[data-theme='dark'] .reward-detail-icon {
+  background: #393325;
+  color: #ddbd77;
+}
+
+:root[data-theme='dark'] .coin-reward-expired {
+  color: #e1aaa0 !important;
+}
+
 :root[data-theme='dark'] .brand,
 :root[data-theme='dark'] .welcome-row h1,
 :root[data-theme='dark'] .account-page-heading h1,
@@ -3300,10 +3914,64 @@
 :root[data-theme='dark'] .celebration-card,
 :root[data-theme='dark'] .checkin-confirmation-card,
 :root[data-theme='dark'] .welcome-streak,
+:root[data-theme='dark'] .welcome-coins,
 :root[data-theme='dark'] .stat-card {
   border-color: #34443a;
   background: #1d2821;
   color: #dce5dd;
+}
+
+:root[data-theme='dark'] .welcome-streak strong,
+:root[data-theme='dark'] .welcome-coins strong,
+:root[data-theme='dark'] .cashout-balance strong {
+  color: #dce6dd;
+}
+
+:root[data-theme='dark'] .welcome-coins small,
+:root[data-theme='dark'] .cashout-balance,
+:root[data-theme='dark'] .cashout-form > label,
+:root[data-theme='dark'] .cashout-conversion {
+  color: #a1afa4;
+}
+
+:root[data-theme='dark'] .welcome-coins-icon {
+  background: #393325;
+  color: #ddbd77;
+}
+
+:root[data-theme='dark'] .cashout-balance {
+  border-color: #34443a;
+  background: #202b23;
+}
+
+:root[data-theme='dark'] .cashout-form > input {
+  border-color: #435449;
+  background: #202b23;
+  color: #dce6dd;
+}
+
+:root[data-theme='dark'] .cashout-form > input::placeholder,
+:root[data-theme='dark'] .cashout-conversion small,
+:root[data-theme='dark'] .upi-apps-caption {
+  color: #89978d;
+}
+
+:root[data-theme='dark'] .cashout-conversion {
+  border-color: #34443a;
+}
+
+:root[data-theme='dark'] .upi-app {
+  border-color: #435449;
+  background: #202b23;
+}
+
+:root[data-theme='dark'] .cashout-form .cashout-threshold-note,
+:root[data-theme='dark'] .cashout-form .cashout-result {
+  color: #d0b886;
+}
+
+:root[data-theme='dark'] .cashout-conversion strong {
+  color: #a9d0b1;
 }
 
 :root[data-theme='dark'] .history-entry:hover,

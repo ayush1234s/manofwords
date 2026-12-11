@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Clock3,
   Coins,
+  Copy,
   Flame,
   Gift,
   Home,
@@ -797,16 +798,63 @@ function StreakPage({ logs, today, displayName, coins, onCoinsClick, onBack }) {
   )
 }
 
+const LENSKART_TERMS = [
+  'Buy One Get One can be availed on Eyeglasses + Sunglasses, Eyeglasses + Eyeglasses, or Sunglasses + Sunglasses.',
+  'A convenience fee of ₹49 will be applied at checkout.',
+  'Offer applicable only for new users.',
+  'Membership is valid for 365 days from the date of purchase.',
+  'Membership benefits can be availed on 2 orders per month and 12 orders per year.',
+  'Cashback credited to your wallet with GOLD MAX is 100% redeemable on your next orders.',
+  'Cashback will be credited to your LK cash+ wallet after 30 days from your estimated date.',
+  'Cashback will be valid until 365 days from the date of credit or the Gold Max membership end date.',
+  'Membership benefits are applicable across the app, website, 1,900+ stores, and Home Try-On services.',
+  'Membership cannot be returned or refunded.',
+  'Both products need to be added to the cart to avail Buy One Get One.',
+  'Membership can be redeemed through online transactions only.',
+  'Lenskart.com reserves the right to change or modify the terms and conditions of the coupon.',
+  'Purchases made with this voucher cannot be changed or refunded.',
+]
+
+function availableRewardIds(balance, now) {
+  return [
+    ...(balance >= 200 && now <= Date.parse('2027-02-16T23:59:59+05:30') ? ['lenskart'] : []),
+    ...(balance >= 1_000 && now <= Date.parse('2026-12-31T23:59:59+05:30') ? ['amazon'] : []),
+  ]
+}
+
+function HomeRewardCard({ balance, displayName, now, onOpenRewards }) {
+  const rewards = availableRewardIds(balance, now)
+  if (!rewards.length) return null
+
+  const rewardNames = rewards.map((reward) => (
+    reward === 'amazon' ? 'Amazon voucher' : 'Lenskart Gold Membership'
+  ))
+
+  return (
+    <section className="home-reward-card" aria-label="Your unlocked rewards">
+      <span className="home-reward-icon"><Gift size={27} /></span>
+      <div className="home-reward-copy">
+        <span className="eyebrow">REWARD UNLOCKED</span>
+        <h2>Hey {displayName}, you got {rewards.length === 1 ? 'a reward' : 'rewards'}!</h2>
+        <p>{rewardNames.join(' · ')} {rewards.length === 1 ? 'is' : 'are'} ready to view.</p>
+      </div>
+      <button className="button button-primary home-reward-button" onClick={() => onOpenRewards(rewards[0])} type="button">
+        Get Reward <ArrowRight size={16} />
+      </button>
+    </section>
+  )
+}
+
 function CoinsPage({ coins, onBack }) {
-  const cashOutTarget = 1_000_000
-  const voucherTarget = 100_000
+  const cashOutTarget = 100_000
   const cashOutProgress = Math.min(coins.balance / cashOutTarget, 1) * 100
-  const voucherProgress = Math.min(coins.balance / voucherTarget, 1) * 100
   const milestoneProgress = Math.min(coins.lifetimeControlledEarned / 100_000_000, 1) * 100
   const rupeeValue = (coins.balance / 1000).toFixed(2)
   const entries = [...coins.ledger].reverse()
   const [ledgerPage, setLedgerPage] = useState(1)
   const [cashOutDialogOpen, setCashOutDialogOpen] = useState(false)
+  const [upiId, setUpiId] = useState('')
+  const [cashOutMessage, setCashOutMessage] = useState('')
   const pageSize = 8
   const pageCount = Math.max(1, Math.ceil(entries.length / pageSize))
   const currentPage = Math.min(ledgerPage, pageCount)
@@ -823,6 +871,35 @@ function CoinsPage({ coins, onBack }) {
   }, [])
   const visibleEntries = entries.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const cashOutEligible = coins.balance >= cashOutTarget
+
+  function openCashOutDialog() {
+    setUpiId('')
+    setCashOutMessage('')
+    setCashOutDialogOpen(true)
+  }
+
+  function closeCashOutDialog() {
+    setCashOutDialogOpen(false)
+    setUpiId('')
+    setCashOutMessage('')
+  }
+
+  function requestCashOut(event) {
+    event.preventDefault()
+    setCashOutMessage('')
+
+    if (!cashOutEligible) {
+      setCashOutMessage(`You do not have the required coins right now. You can withdraw once you have ${formatCoins(cashOutTarget)} coins.`)
+      return
+    }
+
+    if (!/^[\w.-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$/.test(upiId.trim())) {
+      setCashOutMessage('Enter a valid UPI ID or VPA, such as name@bank.')
+      return
+    }
+
+    setCashOutMessage('Your balance is eligible, but UPI withdrawals are not enabled yet. No money was sent and your UPI ID was not saved.')
+  }
 
   return (
     <main className="page-shell coins-page">
@@ -847,35 +924,24 @@ function CoinsPage({ coins, onBack }) {
         </div>
       </section>
 
-      <section className="coin-goals-grid my-4 grid grid-cols-1 gap-[13px] min-[561px]:grid-cols-2 min-[841px]:grid-cols-3" aria-label="Coin reward goals">
+      <section className="coin-goals-grid my-4 grid grid-cols-1 gap-[13px] min-[561px]:grid-cols-2" aria-label="Coin goals">
         <article className="coin-goal-card flex min-w-0 flex-col items-start rounded-xl border border-[#dfe8df] bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="coin-goal-icon mb-4 grid h-10 w-10 place-items-center rounded-lg bg-[#eaf3ea] text-[#2a664f]"><Coins size={20} /></div>
           <span className="eyebrow">CASH-OUT THRESHOLD</span>
-          <h2>₹1,000 cash-out target</h2>
-          <p>The stated rate of 1,000 coins per rupee would require a 1,000,000-coin balance.</p>
+          <h2>₹100 cash-out target</h2>
+          <p>Withdrawals start at 100,000 coins, at the displayed rate of 1,000 coins per rupee.</p>
           <div className="coin-progress-track mt-4 h-2 w-full overflow-hidden rounded-full bg-[#e8eee8]" role="progressbar" aria-label="Progress toward cash-out threshold" aria-valuenow={Math.round(cashOutProgress)} aria-valuemin="0" aria-valuemax="100">
             <span className="h-full rounded-full bg-[#6b9271]" style={{ width: `${cashOutProgress}%` }} />
           </div>
           <small>{formatCoins(coins.balance)} / {formatCoins(cashOutTarget)} coins</small>
           <button
             className="button coin-unavailable-button cursor-pointer rounded-lg border-0 bg-[#2a664f] text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#1d4d3c] hover:shadow-md"
-            onClick={() => setCashOutDialogOpen(true)}
+            onClick={openCashOutDialog}
             type="button"
           >
             Check cash-out
           </button>
-          <p className="coin-service-note">Bank transfers are not enabled. Do not share bank details in this app.</p>
-        </article>
-
-        <article className="coin-goal-card flex min-w-0 flex-col items-start rounded-xl border border-[#e8e3d6] bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
-          <div className="coin-goal-icon mb-4 grid h-10 w-10 place-items-center rounded-lg bg-[#f7f1e4] text-[#9a7433]"><Gift size={20} /></div>
-          <span className="eyebrow">REWARD GOAL</span>
-          <h2>100,000 coins</h2>
-          <p>Amazon or Flipkart vouchers are example goals only, not guaranteed or currently redeemable prizes.</p>
-          <div className="coin-progress-track mt-4 h-2 w-full overflow-hidden rounded-full bg-[#f0ede6]" role="progressbar" aria-label="Progress toward voucher goal" aria-valuenow={Math.round(voucherProgress)} aria-valuemin="0" aria-valuemax="100">
-            <span className="h-full rounded-full bg-[#b39a69]" style={{ width: `${voucherProgress}%` }} />
-          </div>
-          <small>{formatCoins(coins.balance)} / {formatCoins(voucherTarget)} coins</small>
+          <p className="coin-service-note">UPI withdrawals are not enabled yet.</p>
         </article>
 
         <article className="coin-goal-card coin-bonus-goal flex min-w-0 flex-col items-start rounded-xl border border-[#e8e3d6] bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
@@ -891,7 +957,7 @@ function CoinsPage({ coins, onBack }) {
       </section>
 
       <p className="coin-disclaimer">
-        Super coins are currently an in-app points tracker, not money or a promise of payment. Redemptions and third-party prizes require a verified rewards service and are not enabled yet.
+        Super Coins are in-app points. UPI cash-outs are not enabled.
       </p>
 
       <section className="history-card coin-ledger-card">
@@ -971,27 +1037,159 @@ function CoinsPage({ coins, onBack }) {
       </section>
       {cashOutDialogOpen && (
         <div className="modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setCashOutDialogOpen(false)
+          if (event.target === event.currentTarget) closeCashOutDialog()
         }}>
           <section className="celebration-card coin-cashout-dialog" role="dialog" aria-modal="true" aria-labelledby="cashout-dialog-title">
-            <button className="celebration-close" onClick={() => setCashOutDialogOpen(false)} aria-label="Close cash-out information" type="button"><X size={18} /></button>
+            <button className="celebration-close" onClick={closeCashOutDialog} aria-label="Close cash-out information" type="button"><X size={18} /></button>
             <div className="cashout-dialog-icon mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-[#f7f1e4] text-[#9a7433]">
               <Coins size={26} />
             </div>
-            <span className="eyebrow">{cashOutEligible ? 'BASE COIN TARGET REACHED' : 'KEEP BUILDING YOUR BALANCE'}</span>
-            <h2 id="cashout-dialog-title">
-              {cashOutEligible ? 'You’ve reached the cash-out threshold.' : 'You haven’t reached the base coin amount yet.'}
-            </h2>
-            <p>
-              {cashOutEligible
-                ? 'Your balance meets the 1,000,000-coin minimum. The payout service is not connected yet, so a bank cash-out cannot be submitted right now.'
-                : `Cash-out starts at ${formatCoins(cashOutTarget)} coins (₹1,000 at the displayed rate). You need ${formatCoins(cashOutTarget - coins.balance)} more coins to reach that threshold.`}
+            <span className="eyebrow">{cashOutEligible ? 'CASH-OUT MINIMUM REACHED' : 'KEEP BUILDING YOUR BALANCE'}</span>
+            <h2 id="cashout-dialog-title">Withdraw Super Coins</h2>
+            <div className="cashout-balance">
+              <span>Total coins</span>
+              <strong><Coins size={17} /> {formatCoins(coins.balance)}</strong>
+            </div>
+            <div className="upi-apps" aria-label="UPI payment app examples">
+              <span className="upi-app upi-app-mark">UPI</span>
+              <span className="upi-app upi-app-google">G</span>
+              <span className="upi-app upi-app-phone">पे</span>
+              <span className="upi-app upi-app-paytm">paytm</span>
+              <span className="upi-apps-caption">UPI app examples</span>
+            </div>
+            <form className="cashout-form" onSubmit={requestCashOut}>
+              <label htmlFor="cashout-upi">UPI ID / VPA</label>
+              <input
+                autoCapitalize="none"
+                autoComplete="off"
+                id="cashout-upi"
+                inputMode="email"
+                onChange={(event) => {
+                  setUpiId(event.target.value)
+                  setCashOutMessage('')
+                }}
+                placeholder="name@bank"
+                spellCheck="false"
+                type="text"
+                value={upiId}
+              />
+              <div className="cashout-conversion">
+                <span>Estimated value <small>(1,000 coins = ₹1)</small></span>
+                <strong>₹{rupeeValue}</strong>
+              </div>
+              {!cashOutEligible && (
+                <p className="cashout-threshold-note">
+                  Withdrawals start at {formatCoins(cashOutTarget)} coins (₹100). You need {formatCoins(cashOutTarget - coins.balance)} more.
+                </p>
+              )}
+              {cashOutMessage && (
+                <p className="cashout-result" role="status">{cashOutMessage}</p>
+              )}
+              <button className="button button-primary" type="submit">Withdraw</button>
+            </form>
+            <p className="cashout-security-note mx-auto mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">
+              Your UPI ID is not saved or sent. End-to-end encrypted payouts are not configured, so no withdrawal can be processed yet.
             </p>
-            <p className="cashout-security-note mx-auto mt-3 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">No bank details are collected here. Cash-outs will only be available after a secure payout service is connected.</p>
-            <button className="button button-primary" onClick={() => setCashOutDialogOpen(false)} type="button">Got it</button>
           </section>
         </div>
       )}
+    </main>
+  )
+}
+
+function RewardsPage({ balance, displayName, focus, now, onBack }) {
+  const [copiedReward, setCopiedReward] = useState('')
+  const [copyError, setCopyError] = useState('')
+  const availableRewards = availableRewardIds(balance, now)
+  const orderedRewards = availableRewards.sort((first, second) => (
+    first === focus ? -1 : second === focus ? 1 : 0
+  ))
+
+  async function copyCode(reward, code) {
+    setCopyError('')
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopiedReward(reward)
+    } catch {
+      setCopiedReward('')
+      setCopyError('Could not copy the code. Select and copy it manually.')
+    }
+  }
+
+  return (
+    <main className="page-shell rewards-page">
+      <button className="back-link" onClick={onBack} type="button"><ArrowLeft size={16} /> Back to Super Coins</button>
+      <div className="account-page-heading rewards-page-heading">
+        <span className="eyebrow">YOUR REWARDS</span>
+        <h1>Hey {displayName}, you got {orderedRewards.length === 1 ? 'a reward' : 'rewards'}!</h1>
+        <p>Your available rewards and coupon details are below.</p>
+      </div>
+      {orderedRewards.length ? (
+        <section className="reward-list" aria-label="Available rewards">
+          {orderedRewards.map((reward) => {
+            const amazon = reward === 'amazon'
+            const title = amazon ? 'Amazon Voucher' : 'Lenskart Gold Membership'
+            const code = amazon ? 'DEMO-AMZ-1000' : 'AFFLDGP1-2T6UEJ-EU3DN'
+            const expiry = amazon ? '31 December 2026' : '16 February 2027'
+            const amount = amazon ? '₹1,000 OFF' : 'Free for 1 year · worth ₹800'
+
+            return (
+              <article className={`reward-detail-card reward-detail-${reward}`} key={reward}>
+                <div className="reward-detail-header">
+                  <span className="reward-detail-icon"><Gift size={22} /></span>
+                  <div>
+                    <span className="eyebrow">UNLOCKED REWARD</span>
+                    <h2>{title}</h2>
+                    <p>{amount}</p>
+                  </div>
+                </div>
+                <div className="reward-coupon">
+                  <span>YOUR COUPON CODE</span>
+                  <div>
+                    <code>{code}</code>
+                    <button onClick={() => copyCode(reward, code)} type="button" aria-label={`Copy ${title} coupon code`}>
+                      {copiedReward === reward ? <Check size={16} /> : <Copy size={16} />}
+                      {copiedReward === reward ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+                <p className="reward-expiry">Expires {expiry}</p>
+                {copyError && <p className="reward-copy-error" role="status">{copyError}</p>}
+                {amazon ? (
+                  <p className="reward-redemption-note">Apply this voucher during checkout before the expiry date. Voucher usage is subject to the issuer’s redemption rules.</p>
+                ) : (
+                  <details className="reward-terms" open>
+                    <summary>Terms &amp; conditions</summary>
+                    <ul>
+                      {LENSKART_TERMS.map((term) => <li key={term}>{term}</li>)}
+                    </ul>
+                  </details>
+                )}
+              </article>
+            )
+          })}
+        </section>
+      ) : (
+        <section className="account-card rewards-empty">
+          <Gift size={24} />
+          <h2>No available rewards</h2>
+          <p>Rewards are shown when your coin balance reaches the required amount and the offer is still valid.</p>
+        </section>
+      )}
+      <p className="rewards-verification-note">Coupon codes and offer details are supplied by the app owner. Redemption remains subject to each issuer’s terms and expiry.</p>
+    </main>
+  )
+}
+
+function NotFoundPage() {
+  return (
+    <main className="not-found-page">
+      <section>
+        <span className="eyebrow">404</span>
+        <h1>Page not found.</h1>
+        <p>Reward details can only be opened from the Get Reward button in your account.</p>
+        <a className="button button-primary" href="/">Go to home</a>
+      </section>
     </main>
   )
 }
@@ -1008,6 +1206,7 @@ function App() {
   const [promiseAccepted, setPromiseAccepted] = useState(false)
   const [agreementChecked, setAgreementChecked] = useState(false)
   const [view, setView] = useState('home')
+  const [rewardFocus, setRewardFocus] = useState('lenskart')
   const [authOpen, setAuthOpen] = useState(false)
   const [logoutConfirm, setLogoutConfirm] = useState(false)
   const [logoutNotice, setLogoutNotice] = useState(false)
@@ -1185,6 +1384,11 @@ function App() {
     || user?.email?.split('@')[0]
     || 'there'
   const todayLog = logs.find((entry) => entry.date === today)
+
+  function openRewards(reward) {
+    setRewardFocus(reward)
+    setView('rewards')
+  }
   const checkinCoinDelta = checkinConfirmation?.coinDelta || 0
   const checkinCoinAmount = Math.abs(checkinCoinDelta)
   const checkinCoinPenaltyLimit = checkinConfirmation?.automatic
@@ -1358,6 +1562,10 @@ function App() {
     }
   }
 
+  if (window.location.pathname.replace(/\/+$/, '') === '/rewards' && view !== 'rewards') {
+    return <NotFoundPage />
+  }
+
   if (!authReady) {
     return <div className="loading-screen"><span className="brand-mark">M</span><span>Opening your space…</span></div>
   }
@@ -1389,6 +1597,9 @@ function App() {
             <>
               <button className="streak-chip" onClick={() => setView('streaks')} type="button" aria-label={`View streak: ${summary.score}`}>
                 <Flame size={17} fill="currentColor" /><span>{summary.score}</span>
+              </button>
+              <button className="coins-chip" onClick={() => setView('coins')} type="button" aria-label={`View Super Coins: ${formatCoins(coins.balance)}`}>
+                <Coins size={16} /><span>{formatCoins(coins.balance)}</span>
               </button>
               <button
                 className="header-avatar profile-trigger"
@@ -1467,10 +1678,18 @@ function App() {
           onSettings={() => setView('settings')}
           scheduledAt={profile.deletionScheduledAt}
         />
+      ) : view === 'rewards' ? (
+        <RewardsPage
+          balance={coins.balance}
+          displayName={displayName}
+          focus={rewardFocus}
+          now={clock.getTime()}
+          onBack={() => setView('coins')}
+        />
       ) : view === 'streaks' ? (
         <StreakPage coins={coins} displayName={displayName} logs={logs} today={today} onBack={() => setView('home')} onCoinsClick={() => setView('coins')} />
       ) : view === 'coins' ? (
-        <CoinsPage coins={coins} onBack={() => setView('streaks')} />
+        <CoinsPage coins={coins} now={clock.getTime()} onBack={() => setView('streaks')} onOpenRewards={openRewards} />
       ) : view === 'profile' ? (
         <ProfilePage
           onBack={() => setView('home')}
@@ -1535,12 +1754,26 @@ function App() {
               <h1>Welcome back, {displayName}.</h1>
               <p>Your promise is built in the choices you make today.</p>
             </div>
-            <button className="welcome-streak" onClick={() => setView('streaks')} type="button">
-              <span className="welcome-flame"><Flame size={22} fill="currentColor" /></span>
-              <span><strong>{summary.score} day{summary.score === 1 ? '' : 's'}</strong><small>on your word streak</small></span>
-              <ArrowRight size={16} />
-            </button>
+            <div className="welcome-shortcuts">
+              <button className="welcome-streak" onClick={() => setView('streaks')} type="button">
+                <span className="welcome-flame"><Flame size={22} fill="currentColor" /></span>
+                <span><strong>{summary.score} day{summary.score === 1 ? '' : 's'}</strong><small>on your word streak</small></span>
+                <ArrowRight size={16} />
+              </button>
+              <button className="welcome-coins" onClick={() => setView('coins')} type="button">
+                <span className="welcome-coins-icon"><Coins size={21} /></span>
+                <span><strong>{formatCoins(coins.balance)} coins</strong><small>your Super Coins</small></span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
           </section>
+
+          <HomeRewardCard
+            balance={coins.balance}
+            displayName={displayName}
+            now={clock.getTime()}
+            onOpenRewards={openRewards}
+          />
 
           <section className={`promise-card ${promiseAccepted ? 'promise-complete' : ''}`}>
             <div className="promise-icon">{promiseAccepted ? <CheckCircle2 size={25} /> : <ShieldCheck size={25} />}</div>
