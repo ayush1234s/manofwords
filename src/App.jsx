@@ -1207,6 +1207,8 @@ function App() {
   const [agreementChecked, setAgreementChecked] = useState(false)
   const [view, setView] = useState('home')
   const [rewardFocus, setRewardFocus] = useState('lenskart')
+  const rewardRouteAllowed = useRef(false)
+  const rewardReturnView = useRef('home')
   const [authOpen, setAuthOpen] = useState(false)
   const [logoutConfirm, setLogoutConfirm] = useState(false)
   const [logoutNotice, setLogoutNotice] = useState(false)
@@ -1262,6 +1264,29 @@ function App() {
     const timer = window.setInterval(() => setClock(new Date()), 30_000)
     return () => window.clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    function handlePopState() {
+      const path = window.location.pathname.replace(/\/+$/, '') || '/'
+      if (path === '/reward') {
+        rewardRouteAllowed.current = false
+      } else if (rewardRouteAllowed.current) {
+        rewardRouteAllowed.current = false
+        setView(rewardReturnView.current)
+      }
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  useEffect(() => {
+    const path = window.location.pathname.replace(/\/+$/, '') || '/'
+    if (view !== 'rewards' && path === '/reward') {
+      rewardRouteAllowed.current = false
+      window.history.replaceState(null, '', '/')
+    }
+  }, [view])
 
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light'
@@ -1387,7 +1412,16 @@ function App() {
 
   function openRewards(reward) {
     setRewardFocus(reward)
+    rewardReturnView.current = view
+    rewardRouteAllowed.current = true
+    window.history.pushState(null, '', '/reward')
     setView('rewards')
+  }
+
+  function closeRewards() {
+    rewardRouteAllowed.current = false
+    window.history.replaceState(null, '', '/')
+    setView('coins')
   }
   const checkinCoinDelta = checkinConfirmation?.coinDelta || 0
   const checkinCoinAmount = Math.abs(checkinCoinDelta)
@@ -1562,7 +1596,11 @@ function App() {
     }
   }
 
-  if (window.location.pathname.replace(/\/+$/, '') === '/rewards' && view !== 'rewards') {
+  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
+  if (
+    (currentPath === '/rewards' || currentPath === '/reward')
+    && (currentPath !== '/reward' || !rewardRouteAllowed.current || view !== 'rewards')
+  ) {
     return <NotFoundPage />
   }
 
@@ -1684,7 +1722,7 @@ function App() {
           displayName={displayName}
           focus={rewardFocus}
           now={clock.getTime()}
-          onBack={() => setView('coins')}
+          onBack={closeRewards}
         />
       ) : view === 'streaks' ? (
         <StreakPage coins={coins} displayName={displayName} logs={logs} today={today} onBack={() => setView('home')} onCoinsClick={() => setView('coins')} />
