@@ -19,9 +19,10 @@ import {
   GoogleAuthProvider,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
-  updateEmail,
-  updatePassword,
+  sendPasswordResetEmail,
+  verifyBeforeUpdateEmail,
 } from 'firebase/auth'
+import { auth } from './firebase'
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear()
@@ -325,8 +326,6 @@ export function SettingsPage({
 }) {
   const [currentEmailPassword, setCurrentEmailPassword] = useState('')
   const [newEmail, setNewEmail] = useState('')
-  const [currentPasswordForChange, setCurrentPasswordForChange] = useState('')
-  const [newPassword, setNewPassword] = useState('')
   const [deleteId, setDeleteId] = useState('')
   const [currentDeletePassword, setCurrentDeletePassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -354,11 +353,12 @@ export function SettingsPage({
     setError('')
     setMessage('')
     try {
+      const targetEmail = newEmail.trim()
       await reauthenticate(currentEmailPassword)
-      await updateEmail(user, newEmail.trim())
+      await verifyBeforeUpdateEmail(user, targetEmail)
       setNewEmail('')
       setCurrentEmailPassword('')
-      setMessage('Your sign-in email has been updated.')
+      setMessage(`A verification link was sent to ${targetEmail}. Your sign-in email will change after you open it.`)
     } catch (updateError) {
       setError(accountError(updateError))
     } finally {
@@ -366,23 +366,20 @@ export function SettingsPage({
     }
   }
 
-  async function savePassword(event) {
+  async function sendPasswordReset(event) {
     event.preventDefault()
-    if (newPassword.length < 6) {
-      setError('Choose a new password with at least 6 characters.')
+    if (!user.email) {
+      setError('This account does not have an email address for password reset.')
       return
     }
     setBusy(true)
     setError('')
     setMessage('')
     try {
-      await reauthenticate(currentPasswordForChange)
-      await updatePassword(user, newPassword)
-      setCurrentPasswordForChange('')
-      setNewPassword('')
-      setMessage('Your password has been updated.')
-    } catch (updateError) {
-      setError(accountError(updateError))
+      await sendPasswordResetEmail(auth, user.email)
+      setMessage(`A password reset link was sent to ${user.email}. Follow it to choose a new password.`)
+    } catch (resetError) {
+      setError(accountError(resetError))
     } finally {
       setBusy(false)
     }
@@ -461,11 +458,10 @@ export function SettingsPage({
               <label>Current password<input autoComplete="current-password" onChange={(event) => setCurrentEmailPassword(event.target.value)} required type="password" value={currentEmailPassword} /></label>
               <button className="button button-outline" disabled={busy} type="submit">{busy ? 'Updating…' : 'Update email'}</button>
             </form>
-            <form className="settings-form" onSubmit={savePassword}>
+            <form className="settings-form" onSubmit={sendPasswordReset}>
               <span className="settings-form-title"><KeyRound size={15} /> Change password</span>
-              <label>Current password<input autoComplete="current-password" onChange={(event) => setCurrentPasswordForChange(event.target.value)} required type="password" value={currentPasswordForChange} /></label>
-              <label>New password<input autoComplete="new-password" minLength="6" onChange={(event) => setNewPassword(event.target.value)} required type="password" value={newPassword} /></label>
-              <button className="button button-outline" disabled={busy} type="submit">{busy ? 'Updating…' : 'Update password'}</button>
+              <p>A secure Firebase reset link will be sent to {user.email}.</p>
+              <button className="button button-outline" disabled={busy} type="submit">{busy ? 'Sending…' : 'Send password reset link'}</button>
             </form>
           </div>
         ) : (

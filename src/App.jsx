@@ -864,8 +864,8 @@ function CoinsPage({ coins, onBack }) {
       return
     }
 
-    if (!/^[\w.-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$/.test(upiId.trim())) {
-      setCashOutMessage('Enter a valid UPI ID or VPA, such as name@bank.')
+    if (!/^[6-9]\d{9}@[A-Za-z][A-Za-z0-9.-]{1,63}$/.test(upiId.trim())) {
+      setCashOutMessage('Enter a valid UPI ID with your 10-digit Indian mobile number, such as 9876543210@ptyes or 9876543210@okaxis.')
       return
     }
 
@@ -1039,7 +1039,8 @@ function CoinsPage({ coins, onBack }) {
                   setUpiId(event.target.value)
                   setCashOutMessage('')
                 }}
-                placeholder="name@bank"
+                placeholder="9876543210@ptyes"
+                required
                 spellCheck="false"
                 type="text"
                 value={upiId}
