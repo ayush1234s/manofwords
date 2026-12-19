@@ -5,23 +5,28 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   ChevronLeft,
   ChevronRight,
   Clock3,
   Coins,
+  Copy,
   Flame,
   Gift,
   Home,
   LockKeyhole,
   LogOut,
+  Settings,
   ShieldCheck,
   Sparkles,
   Trophy,
+  UserRound,
   X,
 } from 'lucide-react'
 import {
   createUserWithEmailAndPassword,
   getAdditionalUserInfo,
+  getIdTokenResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   RecaptchaVerifier,
@@ -37,13 +42,18 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
   runTransaction,
+  serverTimestamp,
   setDoc,
+  where,
+  writeBatch,
 } from 'firebase/firestore'
+import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage'
 import { httpsCallable } from 'firebase/functions'
 import { createPortal } from 'react-dom'
 import { CalendarDetails, PendingDeletionPage, ProfilePage, SettingsPage } from './AccountPages'
-import { accountDeletionBackendReady, auth, db, functions } from './firebase'
+import { accountDeletionBackendReady, auth, db, functions, storage } from './firebase'
 import './App.css'
 
 const CONTROLLED_REWARD_AMOUNTS = [40, 10, 20, 100, 80, 200, 95, 2, 3, 8]
@@ -538,7 +548,6 @@ function Calendar({ today, logs, selectedDate, onSelectDate, visibleMonth, onMon
         <div className="month-controls">
           <button
             aria-label="Previous month"
-            disabled
             onClick={() => onMonthChange(-1)}
             type="button"
           ><ChevronLeft size={18} /></button>
@@ -558,26 +567,29 @@ function Calendar({ today, logs, selectedDate, onSelectDate, visibleMonth, onMon
         {Array.from({ length: daysInMonth }, (_, index) => {
           const day = index + 1
           const key = `${visibleMonth.year}-${String(visibleMonth.month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
-          const locked = key !== today
+          const isFuture = key > today
           const status = logByDate.get(key)
           return (
             <button
               aria-current={key === today ? 'date' : undefined}
-              aria-label={`${formatLongDate(key)}${status ? `, ${status}` : locked ? ', unavailable' : ', open'}`}
-              aria-disabled={locked}
+              aria-label={`${formatLongDate(key)}${status ? `, ${status}` : isFuture ? ', unavailable' : key < today ? ', view only' : ', open'}`}
+              aria-disabled={isFuture}
               className={[
                 'calendar-day',
                 key === selectedDate ? 'is-selected' : '',
                 key === today ? 'is-today' : '',
                 status ? `is-${status}` : '',
-                locked ? 'is-locked' : '',
+                isFuture ? 'is-locked' : '',
+                key < today ? 'is-past' : '',
               ].filter(Boolean).join(' ')}
               key={key}
               onClick={() => onSelectDate(key)}
               type="button"
             >
               {day}
-              {status && <LockKeyhole className="day-lock" size={10} aria-hidden="true" />}
+              {status && (status === 'relapse'
+                ? <X className="day-lock" size={10} aria-hidden="true" />
+                : <CheckCircle2 className="day-lock" size={10} aria-hidden="true" />)}
             </button>
           )
         })}
@@ -587,7 +599,7 @@ function Calendar({ today, logs, selectedDate, onSelectDate, visibleMonth, onMon
         <span><i className="legend-dot relapse-dot" /> Relapse</span>
         <span><i className="legend-dot today-dot" /> Today</span>
       </div>
-      <p className="calendar-note"><LockKeyhole size={13} /> Only today is open. Past and future dates are locked.</p>
+      <p className="calendar-note"><LockKeyhole size={13} /> Past check-ins are view-only. New check-ins are available today.</p>
     </div>
   )
 }
@@ -1076,12 +1088,32 @@ const REWARD_OFFERS = [
 ]
 
 function RewardsPage({ coins, displayName, now, onBack }) {
+  const [copiedCode, setCopiedCode] = useState('')
+  const [toast, setToast] = useState('')
+  const [toastError, setToastError] = useState(false)
   const highestBalance = coins.ledger.reduce(
     (highest, entry) => Math.max(highest, entry.balance),
     0,
   )
   const unlockedRewards = REWARD_OFFERS.filter((reward) => highestBalance >= reward.minimumBalance)
   const today = localDateKey(new Date(now))
+
+  async function copyCoupon(code) {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopiedCode(code)
+      setToast('Coupon code copied')
+      setToastError(false)
+    } catch {
+      setToast('Could not copy coupon code')
+      setToastError(true)
+    }
+    window.setTimeout(() => {
+      setToast('')
+      setCopiedCode('')
+    }, 2500)
+  }
+
   return (
     <main className="page-shell rewards-page">
       <button className="back-link" onClick={onBack} type="button"><ArrowLeft size={16} /> Back</button>
@@ -1122,7 +1154,18 @@ function RewardsPage({ coins, displayName, now, onBack }) {
                   <p>Use this offer before its expiry date. Redemption is subject to the issuer’s terms.</p>
                   <div className="reward-offer-code">
                     <span>COUPON CODE</span>
-                    <code>{reward.code}</code>
+                    <div className="reward-code-row">
+                      <code>{reward.code}</code>
+                      <button
+                        aria-label={`Copy coupon code ${reward.code}`}
+                        className="copy-coupon-button"
+                        onClick={() => copyCoupon(reward.code)}
+                        type="button"
+                      >
+                        {copiedCode === reward.code ? <Check size={15} /> : <Copy size={15} />}
+                        <span>{copiedCode === reward.code ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </details>
@@ -1134,6 +1177,47 @@ function RewardsPage({ coins, displayName, now, onBack }) {
           <Gift size={24} />
           <h2>No rewards yet</h2>
           <p>Earn 200 Super Coins to unlock the Lenskart reward. Earn 1,000 to unlock the Amazon voucher.</p>
+        </section>
+      )}
+      {toast && <div className={`app-toast ${toastError ? 'app-toast-error' : ''}`} role={toastError ? 'alert' : 'status'}>{toast}</div>}
+    </main>
+  )
+}
+
+function ProfileImageReviewPage({ reviews, loading, onApprove, onReject, onBack }) {
+  return (
+    <main className="page-shell account-page image-review-page">
+      <button className="back-link" onClick={onBack} type="button"><ArrowLeft size={16} /> Back</button>
+      <div className="account-page-heading">
+        <span className="eyebrow">ADMIN REVIEW</span>
+        <h1>Profile images.</h1>
+        <p>Review submitted profile photos before they appear on an account.</p>
+      </div>
+      {loading ? (
+        <div className="data-loading"><span className="loading-dot" /> Loading image submissions…</div>
+      ) : reviews.length ? (
+        <section className="image-review-list" aria-label="Pending profile images">
+          {reviews.map((review) => (
+            <article className="account-card image-review-card" key={review.uid}>
+              <img src={review.photoURL} alt={`Submitted profile photo for account ${review.uid}`} />
+              <div className="image-review-copy">
+                <span className="eyebrow">PENDING APPROVAL</span>
+                <strong>Account {review.uid.slice(0, 8)}</strong>
+                <code>{review.storagePath}</code>
+                <span>{review.submittedAt?.toDate?.().toLocaleString() || 'Recently submitted'}</span>
+              </div>
+              <div className="image-review-actions">
+                <button className="button button-outline" onClick={() => onReject(review)} type="button">Reject</button>
+                <button className="button button-primary" onClick={() => onApprove(review)} type="button">Approve</button>
+              </div>
+            </article>
+          ))}
+        </section>
+      ) : (
+        <section className="account-card rewards-empty">
+          <ClipboardCheck size={24} />
+          <h2>No images awaiting review</h2>
+          <p>New profile photo submissions will appear here.</p>
         </section>
       )}
     </main>
@@ -1155,12 +1239,16 @@ function NotFoundPage() {
 
 function App() {
   const [user, setUser] = useState(null)
+  const [isAdmin, setIsAdmin] = useState(false)
   const [authReady, setAuthReady] = useState(false)
   const [today, setToday] = useState(() => localDateKey())
   const todayRef = useRef(today)
   const [clock, setClock] = useState(() => new Date())
   const [logs, setLogs] = useState([])
   const [profile, setProfile] = useState({})
+  const [profilePhotoReview, setProfilePhotoReview] = useState(null)
+  const [pendingImageReviews, setPendingImageReviews] = useState([])
+  const [reviewsLoading, setReviewsLoading] = useState(false)
   const [profileLoaded, setProfileLoaded] = useState(false)
   const [promiseAccepted, setPromiseAccepted] = useState(false)
   const [agreementChecked, setAgreementChecked] = useState(false)
@@ -1169,6 +1257,7 @@ function App() {
   const rewardReturnView = useRef('home')
   const [authOpen, setAuthOpen] = useState(false)
   const [logoutConfirm, setLogoutConfirm] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [logoutNotice, setLogoutNotice] = useState(false)
   const [authError, setAuthError] = useState('')
   const [appError, setAppError] = useState('')
@@ -1192,6 +1281,10 @@ function App() {
     setAuthReady(true)
     setAuthError('')
     setAppError('')
+    setProfilePhotoReview(null)
+    setPendingImageReviews([])
+    setProfileMenuOpen(false)
+    setIsAdmin(false)
     if (nextUser) setLogoutNotice(false)
     setProfile({})
     setProfileLoaded(false)
@@ -1203,6 +1296,22 @@ function App() {
       setDataLoading(true)
     }
   }), [])
+
+  useEffect(() => {
+    let active = true
+    if (!user) return undefined
+    getIdTokenResult(user)
+      .then((token) => {
+        if (active) setIsAdmin(token.claims.admin === true)
+      })
+      .catch((error) => {
+        if (active) {
+          setIsAdmin(false)
+          setAppError(friendlyError(error))
+        }
+      })
+    return () => { active = false }
+  }, [user])
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -1261,9 +1370,11 @@ function App() {
       try {
         const profileRef = doc(db, 'users', user.uid)
         const logsRef = collection(db, 'users', user.uid, 'dailyLogs')
-        const [profileSnapshot, logSnapshot] = await Promise.all([
+        const reviewRef = doc(db, 'profileImageReviews', user.uid)
+        const [profileSnapshot, logSnapshot, reviewSnapshot] = await Promise.all([
           getDoc(profileRef),
           getDocs(logsRef),
+          getDoc(reviewRef),
         ])
         let profile = profileSnapshot.exists() ? profileSnapshot.data() : {}
         if (!profile.permanentId) {
@@ -1340,6 +1451,7 @@ function App() {
             })
           }
           setProfile(profile)
+          setProfilePhotoReview(reviewSnapshot.exists() ? reviewSnapshot.data() : null)
           setProfileLoaded(true)
           setPromiseAccepted(profile.promiseAccepted === true)
         }
@@ -1362,12 +1474,17 @@ function App() {
   )
   const summary = useMemo(() => summarizeLogs(logs), [logs])
   const coins = useMemo(() => summarizeCoins(logs), [logs])
-  const todayCoinEntry = coins.ledger.find((entry) => entry.date === today && entry.type !== 'bonus')
   const displayName = profile.displayName?.trim()
     || user?.displayName?.trim()
     || user?.email?.split('@')[0]
     || 'there'
-  const todayLog = logs.find((entry) => entry.date === today)
+  const selectedLog = logs.find((entry) => entry.date === selectedDate)
+  const selectedLogs = useMemo(
+    () => logs.filter((entry) => entry.date <= selectedDate),
+    [logs, selectedDate],
+  )
+  const selectedSummary = useMemo(() => summarizeLogs(selectedLogs), [selectedLogs])
+  const selectedRun = controlledRun(selectedLogs, selectedDate)
 
   function openRewards() {
     if (view === 'rewards') return
@@ -1381,6 +1498,13 @@ function App() {
     rewardRouteAllowed.current = false
     window.history.replaceState(null, '', '/')
     setView(rewardReturnView.current)
+  }
+
+  function openImageReviews() {
+    setPendingImageReviews([])
+    setReviewsLoading(true)
+    setView('image-reviews')
+    setProfileMenuOpen(false)
   }
   const checkinCoinDelta = checkinConfirmation?.coinDelta || 0
   const checkinCoinAmount = Math.abs(checkinCoinDelta)
@@ -1543,7 +1667,7 @@ function App() {
 
   function selectCalendarDate(date) {
     if (date < today) {
-      setDateNotice('past')
+      setSelectedDate(date)
       return
     }
     if (date > today) {
@@ -1551,6 +1675,56 @@ function App() {
       return
     }
     setSelectedDate(date)
+  }
+
+  async function submitProfilePhoto(file) {
+    if (!user) throw new Error('Sign in before updating your profile photo.')
+    const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'
+    const imageRef = storageRef(storage, `profilePhotos/${user.uid}/${Date.now()}-${window.crypto.randomUUID()}.${extension}`)
+    await uploadBytes(imageRef, file, { contentType: file.type })
+    const photoURL = await getDownloadURL(imageRef)
+    const review = {
+      uid: user.uid,
+      storagePath: imageRef.fullPath,
+      photoURL,
+      status: 'pending',
+      submittedAt: serverTimestamp(),
+    }
+    await setDoc(doc(db, 'profileImageReviews', user.uid), review)
+    setProfilePhotoReview({ ...review, submittedAt: new Date() })
+  }
+
+  useEffect(() => {
+    if (view !== 'image-reviews' || !isAdmin) return undefined
+    let active = true
+    getDocs(query(collection(db, 'profileImageReviews'), where('status', '==', 'pending')))
+      .then((snapshot) => {
+        if (active) setPendingImageReviews(snapshot.docs.map((entry) => entry.data()))
+      })
+      .catch((error) => {
+        if (active) setAppError(friendlyError(error))
+      })
+      .finally(() => {
+        if (active) setReviewsLoading(false)
+      })
+    return () => { active = false }
+  }, [view, isAdmin])
+
+  async function reviewProfilePhoto(review, status) {
+    try {
+      const batch = writeBatch(db)
+      batch.update(doc(db, 'profileImageReviews', review.uid), {
+        status,
+        reviewedAt: serverTimestamp(),
+      })
+      if (status === 'approved') {
+        batch.set(doc(db, 'users', review.uid), { profilePhotoURL: review.photoURL }, { merge: true })
+      }
+      await batch.commit()
+      setPendingImageReviews((current) => current.filter((entry) => entry.uid !== review.uid))
+    } catch (error) {
+      setAppError(friendlyError(error))
+    }
   }
 
   function closeCheckinConfirmation() {
@@ -1599,23 +1773,37 @@ function App() {
         <div className="header-actions">
           {user ? (
             <>
-              <button className="streak-chip" onClick={() => setView('streaks')} type="button" aria-label={`View streak: ${summary.score}`}>
-                <Flame size={17} fill="currentColor" /><span>{summary.score}</span>
+              <button className="header-quick-link" onClick={() => setView('coins')} type="button" aria-label={`View Super Coins: ${formatCoins(coins.balance)}`}>
+                <Coins size={16} /><span>{formatCoins(coins.balance)} Super Coins</span>
               </button>
-              <button className="coins-chip" onClick={() => setView('coins')} type="button" aria-label={`View Super Coins: ${formatCoins(coins.balance)}`}>
-                <Coins size={16} /><span>{formatCoins(coins.balance)}</span>
-              </button>
-              <button
-                className="header-avatar profile-trigger"
-                onClick={() => setView('profile')}
-                aria-label={`Open profile for ${displayName}`}
-                type="button"
+              <button className="header-quick-link header-rewards-link" onClick={openRewards} type="button"><Gift size={16} /><span>Rewards</span></button>
+              <div
+                className="profile-menu-wrap"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setProfileMenuOpen(false)
+                }}
               >
-                {user.photoURL
-                  ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" />
-                  : displayName.charAt(0).toUpperCase()}
-              </button>
-              <button className="logout-button" onClick={() => setLogoutConfirm(true)} type="button"><LogOut size={15} /><span>Log out</span></button>
+                <button
+                  aria-expanded={profileMenuOpen}
+                  aria-haspopup="menu"
+                  className="header-avatar profile-trigger"
+                  onClick={() => setProfileMenuOpen((current) => !current)}
+                  aria-label={`Open profile menu for ${displayName}`}
+                  type="button"
+                >
+                  {(profile.profilePhotoURL || user.photoURL)
+                    ? <img src={profile.profilePhotoURL || user.photoURL} alt="" referrerPolicy="no-referrer" />
+                    : displayName.charAt(0).toUpperCase()}
+                </button>
+                {profileMenuOpen && (
+                  <div className="profile-dropdown" role="menu">
+                    <button onClick={() => { setView('profile'); setProfileMenuOpen(false) }} role="menuitem" type="button"><UserRound size={15} /> Profile</button>
+                    <button onClick={() => { setView('settings'); setProfileMenuOpen(false) }} role="menuitem" type="button"><Settings size={15} /> Settings</button>
+                    {isAdmin && <button onClick={openImageReviews} role="menuitem" type="button"><ClipboardCheck size={15} /> Image reviews</button>}
+                    <button onClick={() => { setLogoutConfirm(true); setProfileMenuOpen(false) }} role="menuitem" type="button"><LogOut size={15} /> Log out</button>
+                  </div>
+                )}
+              </div>
             </>
           ) : (
             <>
@@ -1697,10 +1885,21 @@ function App() {
         <ProfilePage
           onBack={() => setView('home')}
           onSave={saveProfile}
+          onSubmitPhoto={submitProfilePhoto}
           onSettings={() => setView('settings')}
           permanentId={profile.permanentId}
+          photoReview={profilePhotoReview}
+          approvedPhotoUrl={profile.profilePhotoURL || user.photoURL}
           profile={profile}
           user={user}
+        />
+      ) : view === 'image-reviews' && isAdmin ? (
+        <ProfileImageReviewPage
+          loading={reviewsLoading}
+          onApprove={(review) => reviewProfilePhoto(review, 'approved')}
+          onBack={() => setView('home')}
+          onReject={(review) => reviewProfilePhoto(review, 'rejected')}
+          reviews={pendingImageReviews}
         />
       ) : view === 'settings' ? (
         <SettingsPage
@@ -1739,12 +1938,12 @@ function App() {
                 visibleMonth={visibleMonth}
               />
               <CalendarDetails
-                date={today}
-                entry={todayLog}
+                date={selectedDate}
+                entry={selectedLog}
                 now={clock}
-                run={controlledRun(logs, today)}
-                score={summary.score}
-                status={todayLog?.status || ''}
+                run={selectedRun}
+                score={selectedSummary.score}
+                status={selectedLog?.status || ''}
               />
             </div>
           )}
@@ -1814,9 +2013,9 @@ function App() {
                     visibleMonth={visibleMonth}
                   />
                   <CheckInPanel
-                    coinEntry={todayCoinEntry}
+                    coinEntry={coins.ledger.find((entry) => entry.date === selectedDate && entry.type !== 'bonus')}
                     date={selectedDate}
-                    entry={todayLog}
+                    entry={selectedLog}
                     logs={logs}
                     onChoose={chooseStatus}
                     saving={saving}
@@ -1841,12 +2040,10 @@ function App() {
         </main>
       )}
 
-      {!user && (
-        <footer className="site-footer">
-          <span>MAN OF WORDS <i>·</i> BUILT ON HONESTY</span>
-          <span>Your journey stays yours.</span>
-        </footer>
-      )}
+      <footer className="site-footer">
+        <span>MAN OF WORDS <i>·</i> BUILT ON HONESTY</span>
+        <span>Your journey stays yours.</span>
+      </footer>
 
       {authOpen && !user && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false) }}>
@@ -1948,18 +2145,10 @@ function App() {
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDateNotice('') }}>
           <section className="celebration-card" role="dialog" aria-modal="true" aria-labelledby="date-notice-title">
             <button className="celebration-close" onClick={() => setDateNotice('')} aria-label="Close notice" type="button"><X size={18} /></button>
-            <div className="celebration-spark">
-              {dateNotice === 'past' ? <LockKeyhole size={24} /> : <CalendarDays size={24} />}
-            </div>
+            <div className="celebration-spark"><CalendarDays size={24} /></div>
             <span className="eyebrow">DATE UNAVAILABLE</span>
-            <h2 id="date-notice-title">
-              {dateNotice === 'past' ? "Past Date can't access" : 'Next date will be enabled on next day'}
-            </h2>
-            <p>
-              {dateNotice === 'past'
-                ? 'Past dates are locked and can’t be opened from the calendar.'
-                : 'Come back when the next day begins to make your check-in.'}
-            </p>
+            <h2 id="date-notice-title">That day hasn’t arrived yet.</h2>
+            <p>Future check-ins become available when the day arrives.</p>
             <button className="button button-primary" onClick={() => setDateNotice('')} type="button">Got it</button>
           </section>
         </div>

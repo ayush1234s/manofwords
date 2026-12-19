@@ -1,6 +1,12 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.keys().hasAny(['admin'])
+        && request.auth.token.admin == true;
+    }
+
     match /users/{userId} {
       function hasIdClaim(shortId) {
         return shortId is string
@@ -51,6 +57,10 @@ service cloud.firestore {
             && request.resource.data.permanentId == resource.data.permanentId)
           || (!('permanentId' in resource.data)
             && hasIdClaim(request.resource.data.permanentId)));
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profilePhotoURL'])
+        && request.resource.data.profilePhotoURL is string
+        && request.resource.data.profilePhotoURL.matches('^https://firebasestorage.googleapis.com/.*');
       allow delete: if false;
 
       match /dailyLogs/{dayId} {
@@ -70,6 +80,60 @@ service cloud.firestore {
             || !('rewardAmount' in request.resource.data));
         allow update, delete: if false;
       }
+    }
+
+    match /profileImageReviews/{userId} {
+      allow get: if isAdmin() || (request.auth != null && request.auth.uid == userId);
+      allow list: if isAdmin();
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'storagePath',
+          'photoURL',
+          'status',
+          'submittedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'uid',
+          'storagePath',
+          'photoURL',
+          'status',
+          'submittedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.storagePath.matches('^profilePhotos/' + userId + '/[^/]+$')
+        && request.resource.data.photoURL.matches('^https://firebasestorage.googleapis.com/.*')
+        && request.resource.data.status == 'pending'
+        && request.resource.data.submittedAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedAt == request.time;
+      allow update: if request.auth != null
+        && request.auth.uid == userId
+        && resource.data.status in ['approved', 'rejected']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'uid',
+          'storagePath',
+          'photoURL',
+          'status',
+          'submittedAt',
+          'reviewedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'storagePath',
+          'photoURL',
+          'status',
+          'submittedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.storagePath.matches('^profilePhotos/' + userId + '/[^/]+$')
+        && request.resource.data.photoURL.matches('^https://firebasestorage.googleapis.com/.*')
+        && request.resource.data.status == 'pending'
+        && request.resource.data.submittedAt == request.time;
+      allow delete: if false;
     }
 
     match /accountIds/{shortId} {

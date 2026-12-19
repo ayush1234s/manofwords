@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   ArrowLeft,
   CalendarDays,
   CheckCircle2,
   Clock3,
   Copy,
+  ImagePlus,
   KeyRound,
   LockKeyhole,
   Mail,
@@ -12,7 +13,6 @@ import {
   ShieldAlert,
   Sun,
   UserRound,
-  X,
 } from 'lucide-react'
 import {
   EmailAuthProvider,
@@ -46,6 +46,10 @@ function accountError(error) {
     'auth/requires-recent-login': 'Please sign in again, then retry this change.',
     'functions/failed-precondition': 'Please sign in again before scheduling account deletion.',
     'functions/not-found': 'Account deletion is unavailable until the Firebase Functions backend is deployed.',
+    'storage/unauthorized': 'Firebase Storage rules blocked the upload. Publish Storage rules that allow your account to upload to its own profilePhotos folder.',
+    'storage/bucket-not-found': 'The Firebase Storage bucket was not found. Check that Storage is enabled and the configured bucket exists.',
+    'storage/project-not-found': 'The Firebase Storage project was not found. Check the Firebase project and Storage bucket configuration.',
+    'storage/unknown': 'Firebase Storage returned an unknown error. Check that Storage is enabled, its bucket exists, and Storage rules are published. Firestore rules do not control image uploads.',
   }
   return messages[error?.code] || error?.message || 'The change could not be completed.'
 }
@@ -72,7 +76,7 @@ export function CalendarDetails({ date, status, entry, score, run, now }) {
         <span className="detail-timezone">LOCAL TIME</span>
       </div>
       <div className="detail-divider" />
-      <span className="detail-label">TODAY’S CHECK-IN</span>
+      <span className="detail-label">{currentDate ? 'TODAY’S CHECK-IN' : 'CHECK-IN'}</span>
       {status ? (
         <div className={`detail-status detail-status-${status}`}>
           <CheckCircle2 size={18} />
@@ -82,13 +86,13 @@ export function CalendarDetails({ date, status, entry, score, run, now }) {
       ) : (
         <div className="detail-status detail-status-pending">
           <Clock3 size={18} />
-          <span>No option selected yet</span>
+          <span>{currentDate ? 'No option selected yet' : 'No check-in recorded'}</span>
         </div>
       )}
       <div className="detail-recorded">
         {recordedAt
           ? `Recorded at ${recordedAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
-          : status ? 'Recorded check-in' : 'Make today’s choice on Home'}
+          : status ? 'Recorded check-in' : currentDate ? 'Make today’s choice on Home' : 'No activity was recorded for this day'}
       </div>
       <div className="detail-streak">
         <div className="detail-streak-icon">M</div>
@@ -99,15 +103,59 @@ export function CalendarDetails({ date, status, entry, score, run, now }) {
   )
 }
 
-export function ProfilePage({ user, profile, permanentId, onSave, onSettings, onBack }) {
+export function ProfilePage({
+  user,
+  profile,
+  permanentId,
+  photoReview,
+  approvedPhotoUrl,
+  onSave,
+  onSubmitPhoto,
+  onSettings,
+  onBack,
+}) {
   const [dateOfBirth, setDateOfBirth] = useState(profile.dateOfBirth || '')
   const [gender, setGender] = useState(profile.gender || '')
+  const [photoFile, setPhotoFile] = useState(null)
+  const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoError, setPhotoError] = useState('')
+  const [photoMessage, setPhotoMessage] = useState('')
+  const photoInput = useRef(null)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
-  const [photoNoticeOpen, setPhotoNoticeOpen] = useState(false)
-  const hasGooglePhoto = user.providerData.some((provider) => provider.providerId === 'google.com')
+  const imageReviewPending = photoReview?.status === 'pending'
+
+  async function submitPhoto(event) {
+    event.preventDefault()
+    if (!photoFile) {
+      setPhotoError('Choose an image to submit.')
+      return
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(photoFile.type)) {
+      setPhotoError('Choose a JPG, PNG, or WebP image.')
+      return
+    }
+    if (photoFile.size > 5 * 1024 * 1024) {
+      setPhotoError('Choose an image smaller than 5 MB.')
+      return
+    }
+
+    setPhotoBusy(true)
+    setPhotoError('')
+    setPhotoMessage('')
+    try {
+      await onSubmitPhoto(photoFile)
+      setPhotoFile(null)
+      if (photoInput.current) photoInput.current.value = ''
+      setPhotoMessage('Your image has been submitted for review.')
+    } catch (submitError) {
+      setPhotoError(accountError(submitError))
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -153,21 +201,58 @@ export function ProfilePage({ user, profile, permanentId, onSave, onSettings, on
       <section className="account-card profile-card">
         <div className="profile-summary">
           <span className="profile-large-avatar">
-            {user.photoURL
-              ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" />
+            {approvedPhotoUrl
+              ? <img src={approvedPhotoUrl} alt="" referrerPolicy="no-referrer" />
               : <UserRound size={27} />}
           </span>
           <div>
-            <strong>{hasGooglePhoto ? 'Google sign-in' : 'Account details'}</strong>
-            <span>Identity details are protected</span>
+            <strong>Profile photo</strong>
+            <span>{imageReviewPending ? 'New image awaiting admin review' : 'Only approved images are displayed'}</span>
           </div>
-          <button className="button button-outline profile-image-edit" onClick={() => setPhotoNoticeOpen(true)} type="button">
-            Edit image
-          </button>
           <button className="button button-outline profile-settings-link" onClick={onSettings} type="button">
             Account settings
           </button>
         </div>
+
+        <form className="profile-photo-form" onSubmit={submitPhoto}>
+          <div className="profile-photo-heading">
+            <span className="settings-icon"><ImagePlus size={18} /></span>
+            <div>
+              <strong>Change profile image</strong>
+              <span>Upload a JPG, PNG, or WebP image up to 5 MB. It will appear after admin approval.</span>
+            </div>
+          </div>
+          {photoReview?.status && (
+            <p className={`photo-review-status photo-review-${photoReview.status}`} role="status">
+              {photoReview.status === 'pending'
+                ? 'Your latest image is waiting for review.'
+                : photoReview.status === 'rejected'
+                  ? 'Your last image was not approved. You can submit another.'
+                  : 'Your latest image was approved.'}
+            </p>
+          )}
+          <div className="profile-photo-controls">
+            <input
+              accept="image/jpeg,image/png,image/webp"
+              aria-label="Choose profile image"
+              onChange={(event) => {
+                setPhotoFile(event.target.files?.[0] || null)
+                setPhotoError('')
+                setPhotoMessage('')
+              }}
+              ref={photoInput}
+              type="file"
+            />
+            <button className="button button-outline" disabled={!photoFile || photoBusy || imageReviewPending} type="submit">
+              {photoBusy ? 'Submitting…' : 'Submit for review'}
+            </button>
+          </div>
+          {(photoError || photoMessage) && (
+            <p className={photoError ? 'form-message form-error' : 'form-message form-success'} role={photoError ? 'alert' : 'status'}>
+              {photoError || photoMessage}
+            </p>
+          )}
+        </form>
 
         <form className="profile-form" onSubmit={submit}>
           <div className="account-form-heading">
@@ -223,22 +308,6 @@ export function ProfilePage({ user, profile, permanentId, onSave, onSettings, on
           {copied && <span className="copy-confirmation">Copied</span>}
         </div>
       </section>
-      {photoNoticeOpen && (
-        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setPhotoNoticeOpen(false) }}>
-          <section className="celebration-card" role="dialog" aria-modal="true" aria-labelledby="photo-notice-title">
-            <button className="celebration-close" onClick={() => setPhotoNoticeOpen(false)} aria-label="Close image notice" type="button"><X size={18} /></button>
-            <div className="celebration-spark"><LockKeyhole size={23} /></div>
-            <span className="eyebrow">IMAGE PROTECTED</span>
-            <h2 id="photo-notice-title">This image can’t be edited here.</h2>
-            <p>
-              {hasGooglePhoto
-                ? 'Your profile photo is protected by Google sign-in. Change it in your Google Account and it will update here.'
-                : 'Profile images are managed by your sign-in provider. Image uploads are not available in this app.'}
-            </p>
-            <button className="button button-primary" onClick={() => setPhotoNoticeOpen(false)} type="button">Got it</button>
-          </section>
-        </div>
-      )}
     </main>
   )
 }
