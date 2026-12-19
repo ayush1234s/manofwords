@@ -2203,17 +2203,31 @@
 }
 
 .reward-detail-card {
-  padding: clamp(20px, 4vw, 32px);
+  padding: 0;
   border: 1px solid #e3e9e1;
   border-radius: 10px;
   background: linear-gradient(145deg, #fff, #f8fbf7);
   box-shadow: 0 8px 26px rgba(27, 76, 54, .06);
 }
 
-.reward-detail-header {
-  display: flex;
+.reward-card-summary {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px;
+  padding: clamp(18px, 4vw, 26px);
+  cursor: pointer;
+  list-style: none;
+}
+
+.reward-card-summary::-webkit-details-marker {
+  display: none;
+}
+
+.reward-card-summary:focus-visible {
+  outline: 2px solid #6b9271;
+  outline-offset: -4px;
+  border-radius: 10px;
 }
 
 .reward-detail-icon {
@@ -2227,115 +2241,116 @@
   color: #9a7433;
 }
 
-.reward-detail-header .eyebrow {
+.reward-card-copy {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.reward-card-copy .eyebrow {
   color: #77877b;
   font-size: 8px;
 }
 
-.reward-detail-header h2 {
-  margin: 4px 0 2px;
+.reward-card-copy strong {
   color: #294334;
   font-family: var(--serif);
   font-size: clamp(18px, 3vw, 23px);
 }
 
-.reward-detail-header p {
+.reward-card-copy > span:not(.eyebrow) {
   margin: 0;
   color: #78827c;
-  font-size: 12px;
+  font-size: 11px;
 }
 
-.reward-coupon {
-  margin-top: 22px;
-  padding: 14px;
+.reward-card-copy .reward-expiry {
+  color: #8a6650;
+}
+
+.reward-card-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #45634e;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.reward-detail-card[open] .reward-card-action svg {
+  transform: rotate(90deg);
+}
+
+.reward-close-label,
+.reward-detail-card[open] .reward-open-label {
+  display: none;
+}
+
+.reward-detail-card[open] .reward-close-label {
+  display: inline;
+}
+
+.reward-card-details {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 0 clamp(18px, 4vw, 26px);
+  padding: 16px 0 20px;
+  border-top: 1px solid #e6e9e3;
+}
+
+.reward-card-details > span {
+  color: #77877b;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .8px;
+}
+
+.reward-card-details strong {
+  color: #294334;
+  font-size: 18px;
+}
+
+.reward-card-details p {
+  margin: 0;
+  color: #78827c;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.reward-offer-code {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 10px 12px;
   border: 1px dashed #cbd8cc;
-  border-radius: 8px;
+  border-radius: 7px;
   background: #fff;
 }
 
-.reward-coupon > span {
+.reward-offer-code span {
   color: #78877c;
   font-size: 8px;
   font-weight: 700;
   letter-spacing: .8px;
 }
 
-.reward-coupon > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.reward-coupon code {
+.reward-offer-code code {
   overflow-wrap: anywhere;
   color: #294334;
-  font-family: 'DM Sans', 'Segoe UI', sans-serif;
-  font-size: clamp(14px, 3vw, 19px);
-  font-weight: 700;
-  letter-spacing: .7px;
-}
-
-.reward-coupon button {
-  display: inline-flex;
-  min-height: 34px;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border: 1px solid #dfe6df;
-  border-radius: 6px;
-  background: #f8faf7;
-  color: #45634e;
-  cursor: pointer;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .reward-expiry {
-  margin: 10px 0 0;
+  margin: 2px 0 0;
   color: #8a6650;
   font-size: 10px;
 }
 
-.reward-redemption-note {
-  margin: 18px 0 0;
-  color: #78827c;
-  font-size: 11px;
-  line-height: 1.65;
-}
-
-.reward-copy-error {
-  margin: 8px 0 0;
+.reward-expired .reward-expiry {
   color: #a45e50;
-  font-size: 10px;
-}
-
-.reward-terms {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid #e6e9e3;
-  color: #68776c;
-}
-
-.reward-terms summary {
-  cursor: pointer;
-  color: #405448;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.reward-terms ul {
-  display: grid;
-  gap: 8px;
-  margin: 12px 0 0;
-  padding-left: 18px;
-}
-
-.reward-terms li {
-  font-size: 10px;
-  line-height: 1.6;
 }
 
 .rewards-empty {
@@ -2354,8 +2369,7 @@
   font-size: 19px;
 }
 
-.rewards-empty p,
-.rewards-verification-note {
+.rewards-empty p {
   color: #78827c;
   font-size: 10px;
   line-height: 1.6;
@@ -2363,10 +2377,6 @@
 
 .rewards-empty p {
   margin: 0;
-}
-
-.rewards-verification-note {
-  margin: 14px 0 0;
 }
 
 .celebration-card p {
@@ -3851,34 +3861,34 @@
   background: linear-gradient(145deg, #1d2821, #202b23);
 }
 
-:root[data-theme='dark'] .reward-detail-header h2,
-:root[data-theme='dark'] .reward-coupon code,
+:root[data-theme='dark'] .reward-card-copy strong,
+:root[data-theme='dark'] .reward-card-details strong,
+:root[data-theme='dark'] .reward-offer-code code,
 :root[data-theme='dark'] .rewards-empty h2 {
   color: #dce6dd;
 }
 
-:root[data-theme='dark'] .reward-detail-header p,
-:root[data-theme='dark'] .reward-redemption-note,
-:root[data-theme='dark'] .reward-terms,
-:root[data-theme='dark'] .reward-terms summary,
-:root[data-theme='dark'] .rewards-empty p,
-:root[data-theme='dark'] .rewards-verification-note {
+:root[data-theme='dark'] .reward-card-copy > span:not(.eyebrow),
+:root[data-theme='dark'] .reward-card-details p,
+:root[data-theme='dark'] .rewards-empty p {
   color: #a1afa4;
 }
 
-:root[data-theme='dark'] .reward-coupon {
+:root[data-theme='dark'] .reward-card-action {
+  color: #c4d9c8;
+}
+
+:root[data-theme='dark'] .reward-card-details {
+  border-color: #34443a;
+}
+
+:root[data-theme='dark'] .reward-offer-code {
   border-color: #435449;
   background: #202b23;
 }
 
-:root[data-theme='dark'] .reward-coupon button {
-  border-color: #435449;
-  background: #253129;
-  color: #c4d9c8;
-}
-
-:root[data-theme='dark'] .reward-terms {
-  border-color: #34443a;
+:root[data-theme='dark'] .reward-offer-code span {
+  color: #a1afa4;
 }
 
 :root[data-theme='dark'] .reward-detail-icon {

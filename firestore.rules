@@ -57,12 +57,17 @@ service cloud.firestore {
         allow read: if request.auth != null && request.auth.uid == userId;
         allow create: if request.auth != null
           && request.auth.uid == userId
-          && request.resource.data.keys().hasOnly(['date', 'status', 'recordedAt', 'automatic'])
+          && request.resource.data.keys().hasOnly(['date', 'status', 'recordedAt', 'automatic', 'rewardAmount'])
           && request.resource.data.keys().hasAll(['date', 'status', 'recordedAt', 'automatic'])
           && request.resource.data.date == dayId
           && request.resource.data.status in ['controlled', 'relapse']
           && request.resource.data.recordedAt is string
-          && request.resource.data.automatic is bool;
+          && request.resource.data.automatic is bool
+          && (request.resource.data.status != 'controlled'
+            || (request.resource.data.rewardAmount is int
+              && request.resource.data.rewardAmount in [40, 10, 20, 100, 80, 200, 95, 2, 3, 8]))
+          && (request.resource.data.status == 'controlled'
+            || !('rewardAmount' in request.resource.data));
         allow update, delete: if false;
       }
     }

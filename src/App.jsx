@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Clock3,
   Coins,
-  Copy,
   Flame,
   Gift,
   Home,
@@ -46,6 +45,8 @@ import { createPortal } from 'react-dom'
 import { CalendarDetails, PendingDeletionPage, ProfilePage, SettingsPage } from './AccountPages'
 import { accountDeletionBackendReady, auth, db, functions } from './firebase'
 import './App.css'
+
+const CONTROLLED_REWARD_AMOUNTS = [40, 10, 20, 100, 80, 200, 95, 2, 3, 8]
 
 function localDateKey(date = new Date()) {
   const year = date.getFullYear()
@@ -170,13 +171,14 @@ function summarizeCoins(logs) {
 
   ordered.forEach((entry) => {
     if (entry.status === 'controlled') {
-      balance += 40
-      totalEarned += 40
-      lifetimeControlledEarned += 40
+      const rewardAmount = controlledRewardAmount(entry)
+      balance += rewardAmount
+      totalEarned += rewardAmount
+      lifetimeControlledEarned += rewardAmount
       ledger.push({
         date: entry.date,
         label: 'Controlled check-in',
-        amount: 40,
+        amount: rewardAmount,
         balance,
         type: 'earned',
       })
@@ -209,6 +211,10 @@ function summarizeCoins(logs) {
   })
 
   return { balance, totalEarned, totalDeducted, lifetimeControlledEarned, ledger }
+}
+
+function controlledRewardAmount(entry) {
+  return CONTROLLED_REWARD_AMOUNTS.includes(entry.rewardAmount) ? entry.rewardAmount : 40
 }
 
 function formatCoins(value) {
@@ -798,53 +804,6 @@ function StreakPage({ logs, today, displayName, coins, onCoinsClick, onBack }) {
   )
 }
 
-const LENSKART_TERMS = [
-  'Buy One Get One can be availed on Eyeglasses + Sunglasses, Eyeglasses + Eyeglasses, or Sunglasses + Sunglasses.',
-  'A convenience fee of ₹49 will be applied at checkout.',
-  'Offer applicable only for new users.',
-  'Membership is valid for 365 days from the date of purchase.',
-  'Membership benefits can be availed on 2 orders per month and 12 orders per year.',
-  'Cashback credited to your wallet with GOLD MAX is 100% redeemable on your next orders.',
-  'Cashback will be credited to your LK cash+ wallet after 30 days from your estimated date.',
-  'Cashback will be valid until 365 days from the date of credit or the Gold Max membership end date.',
-  'Membership benefits are applicable across the app, website, 1,900+ stores, and Home Try-On services.',
-  'Membership cannot be returned or refunded.',
-  'Both products need to be added to the cart to avail Buy One Get One.',
-  'Membership can be redeemed through online transactions only.',
-  'Lenskart.com reserves the right to change or modify the terms and conditions of the coupon.',
-  'Purchases made with this voucher cannot be changed or refunded.',
-]
-
-function availableRewardIds(balance, now) {
-  return [
-    ...(balance >= 200 && now <= Date.parse('2027-02-16T23:59:59+05:30') ? ['lenskart'] : []),
-    ...(balance >= 1_000 && now <= Date.parse('2026-12-31T23:59:59+05:30') ? ['amazon'] : []),
-  ]
-}
-
-function HomeRewardCard({ balance, displayName, now, onOpenRewards }) {
-  const rewards = availableRewardIds(balance, now)
-  if (!rewards.length) return null
-
-  const rewardNames = rewards.map((reward) => (
-    reward === 'amazon' ? 'Amazon voucher' : 'Lenskart Gold Membership'
-  ))
-
-  return (
-    <section className="home-reward-card" aria-label="Your unlocked rewards">
-      <span className="home-reward-icon"><Gift size={27} /></span>
-      <div className="home-reward-copy">
-        <span className="eyebrow">REWARD UNLOCKED</span>
-        <h2>Hey {displayName}, you got {rewards.length === 1 ? 'a reward' : 'rewards'}!</h2>
-        <p>{rewardNames.join(' · ')} {rewards.length === 1 ? 'is' : 'are'} ready to view.</p>
-      </div>
-      <button className="button button-primary home-reward-button" onClick={() => onOpenRewards(rewards[0])} type="button">
-        Get Reward <ArrowRight size={16} />
-      </button>
-    </section>
-  )
-}
-
 function CoinsPage({ coins, onBack }) {
   const cashOutTarget = 100_000
   const cashOutProgress = Math.min(coins.balance / cashOutTarget, 1) * 100
@@ -907,7 +866,7 @@ function CoinsPage({ coins, onBack }) {
       <div className="account-page-heading coins-page-heading">
         <span className="eyebrow">YOUR REWARDS</span>
         <h1>Super coins.</h1>
-        <p>Every controlled day earns 40 coins. Your check-ins keep a transparent record of every award and deduction.</p>
+        <p>Every controlled check-in earns a random Super Coins reward. Your check-ins keep a transparent record of every award and deduction.</p>
       </div>
 
       <section className="coins-overview-card flex flex-col items-center rounded-xl border border-[#dfe8df] bg-gradient-to-br from-[#eef5ee] via-white to-[#f8f6ee] px-8 pt-7 text-center shadow-[0_8px_24px_rgba(27,76,54,0.07)] max-[560px]:px-[14px]">
@@ -1097,86 +1056,86 @@ function CoinsPage({ coins, onBack }) {
   )
 }
 
-function RewardsPage({ balance, displayName, focus, now, onBack }) {
-  const [copiedReward, setCopiedReward] = useState('')
-  const [copyError, setCopyError] = useState('')
-  const availableRewards = availableRewardIds(balance, now)
-  const orderedRewards = availableRewards.sort((first, second) => (
-    first === focus ? -1 : second === focus ? 1 : 0
-  ))
+const REWARD_OFFERS = [
+  {
+    id: 'lenskart',
+    minimumBalance: 200,
+    title: 'Lenskart Gold Membership',
+    value: 'Free for 1 year · worth ₹800',
+    code: 'AFFLDGP1-2T6UEJ-EU3DN',
+    expiryDate: '2027-02-16',
+  },
+  {
+    id: 'amazon',
+    minimumBalance: 1_000,
+    title: 'Amazon Voucher',
+    value: '₹1,000 OFF',
+    code: 'DEMO-AMZ-1000',
+    expiryDate: '2026-12-31',
+  },
+]
 
-  async function copyCode(reward, code) {
-    setCopyError('')
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopiedReward(reward)
-    } catch {
-      setCopiedReward('')
-      setCopyError('Could not copy the code. Select and copy it manually.')
-    }
-  }
-
+function RewardsPage({ coins, displayName, now, onBack }) {
+  const highestBalance = coins.ledger.reduce(
+    (highest, entry) => Math.max(highest, entry.balance),
+    0,
+  )
+  const unlockedRewards = REWARD_OFFERS.filter((reward) => highestBalance >= reward.minimumBalance)
+  const today = localDateKey(new Date(now))
   return (
     <main className="page-shell rewards-page">
-      <button className="back-link" onClick={onBack} type="button"><ArrowLeft size={16} /> Back to Super Coins</button>
+      <button className="back-link" onClick={onBack} type="button"><ArrowLeft size={16} /> Back</button>
       <div className="account-page-heading rewards-page-heading">
         <span className="eyebrow">YOUR REWARDS</span>
-        <h1>Hey {displayName}, you got {orderedRewards.length === 1 ? 'a reward' : 'rewards'}!</h1>
-        <p>Your available rewards and coupon details are below.</p>
+        <h1>{displayName}’s rewards.</h1>
+        <p>Your unlocked rewards and their expiry dates are shown here.</p>
       </div>
-      {orderedRewards.length ? (
-        <section className="reward-list" aria-label="Available rewards">
-          {orderedRewards.map((reward) => {
-            const amazon = reward === 'amazon'
-            const title = amazon ? 'Amazon Voucher' : 'Lenskart Gold Membership'
-            const code = amazon ? 'DEMO-AMZ-1000' : 'AFFLDGP1-2T6UEJ-EU3DN'
-            const expiry = amazon ? '31 December 2026' : '16 February 2027'
-            const amount = amazon ? '₹1,000 OFF' : 'Free for 1 year · worth ₹800'
+      {unlockedRewards.length ? (
+        <section className="reward-list" aria-label="Your unlocked rewards">
+          {unlockedRewards.map((reward) => {
+            const expired = today > reward.expiryDate
+            const expiryLabel = dateFromKey(reward.expiryDate).toLocaleDateString(undefined, {
+              month: 'long',
+              day: 'numeric',
+              year: 'numeric',
+            })
 
             return (
-              <article className={`reward-detail-card reward-detail-${reward}`} key={reward}>
-                <div className="reward-detail-header">
+              <details className={`reward-detail-card ${expired ? 'reward-expired' : ''}`} key={reward.id}>
+                <summary className="reward-card-summary">
                   <span className="reward-detail-icon"><Gift size={22} /></span>
-                  <div>
+                  <span className="reward-card-copy">
                     <span className="eyebrow">UNLOCKED REWARD</span>
-                    <h2>{title}</h2>
-                    <p>{amount}</p>
+                    <strong>{reward.title}</strong>
+                    <span>{reward.value}</span>
+                    <span className="reward-expiry">{expired ? 'Expired on' : 'Expires on'} {expiryLabel}</span>
+                  </span>
+                  <span className="reward-card-action">
+                    <span className="reward-open-label">Open</span>
+                    <span className="reward-close-label">Close</span>
+                    <ArrowRight size={14} />
+                  </span>
+                </summary>
+                <div className="reward-card-details">
+                  <span>REWARD DETAILS</span>
+                  <strong>{reward.value}</strong>
+                  <p>Use this offer before its expiry date. Redemption is subject to the issuer’s terms.</p>
+                  <div className="reward-offer-code">
+                    <span>COUPON CODE</span>
+                    <code>{reward.code}</code>
                   </div>
                 </div>
-                <div className="reward-coupon">
-                  <span>YOUR COUPON CODE</span>
-                  <div>
-                    <code>{code}</code>
-                    <button onClick={() => copyCode(reward, code)} type="button" aria-label={`Copy ${title} coupon code`}>
-                      {copiedReward === reward ? <Check size={16} /> : <Copy size={16} />}
-                      {copiedReward === reward ? 'Copied' : 'Copy'}
-                    </button>
-                  </div>
-                </div>
-                <p className="reward-expiry">Expires {expiry}</p>
-                {copyError && <p className="reward-copy-error" role="status">{copyError}</p>}
-                {amazon ? (
-                  <p className="reward-redemption-note">Apply this voucher during checkout before the expiry date. Voucher usage is subject to the issuer’s redemption rules.</p>
-                ) : (
-                  <details className="reward-terms" open>
-                    <summary>Terms &amp; conditions</summary>
-                    <ul>
-                      {LENSKART_TERMS.map((term) => <li key={term}>{term}</li>)}
-                    </ul>
-                  </details>
-                )}
-              </article>
+              </details>
             )
           })}
         </section>
       ) : (
         <section className="account-card rewards-empty">
           <Gift size={24} />
-          <h2>No available rewards</h2>
-          <p>Rewards are shown when your coin balance reaches the required amount and the offer is still valid.</p>
+          <h2>No rewards yet</h2>
+          <p>Earn 200 Super Coins to unlock the Lenskart reward. Earn 1,000 to unlock the Amazon voucher.</p>
         </section>
       )}
-      <p className="rewards-verification-note">Coupon codes and offer details are supplied by the app owner. Redemption remains subject to each issuer’s terms and expiry.</p>
     </main>
   )
 }
@@ -1187,7 +1146,7 @@ function NotFoundPage() {
       <section>
         <span className="eyebrow">404</span>
         <h1>Page not found.</h1>
-        <p>Reward details can only be opened from the Get Reward button in your account.</p>
+        <p>Reward details are available from the Rewards navigation.</p>
         <a className="button button-primary" href="/">Go to home</a>
       </section>
     </main>
@@ -1206,7 +1165,6 @@ function App() {
   const [promiseAccepted, setPromiseAccepted] = useState(false)
   const [agreementChecked, setAgreementChecked] = useState(false)
   const [view, setView] = useState('home')
-  const [rewardFocus, setRewardFocus] = useState('lenskart')
   const rewardRouteAllowed = useRef(false)
   const rewardReturnView = useRef('home')
   const [authOpen, setAuthOpen] = useState(false)
@@ -1317,6 +1275,7 @@ function App() {
             status: log.data().status,
             recordedAt: log.data().recordedAt,
             automatic: log.data().automatic === true,
+            rewardAmount: log.data().rewardAmount,
           }))
           .filter((entry) => entry.status === 'controlled' || entry.status === 'relapse')
 
@@ -1410,8 +1369,8 @@ function App() {
     || 'there'
   const todayLog = logs.find((entry) => entry.date === today)
 
-  function openRewards(reward) {
-    setRewardFocus(reward)
+  function openRewards() {
+    if (view === 'rewards') return
     rewardReturnView.current = view
     rewardRouteAllowed.current = true
     window.history.pushState(null, '', '/reward')
@@ -1421,7 +1380,7 @@ function App() {
   function closeRewards() {
     rewardRouteAllowed.current = false
     window.history.replaceState(null, '', '/')
-    setView('coins')
+    setView(rewardReturnView.current)
   }
   const checkinCoinDelta = checkinConfirmation?.coinDelta || 0
   const checkinCoinAmount = Math.abs(checkinCoinDelta)
@@ -1455,6 +1414,9 @@ function App() {
     try {
       const logRef = doc(db, 'users', user.uid, 'dailyLogs', today)
       const recordedAt = new Date().toISOString()
+      const rewardAmount = status === 'controlled'
+        ? CONTROLLED_REWARD_AMOUNTS[Math.floor(Math.random() * CONTROLLED_REWARD_AMOUNTS.length)]
+        : undefined
       const wasCreated = await runTransaction(db, async (transaction) => {
         const existing = await transaction.get(logRef)
         if (existing.exists()) return false
@@ -1463,6 +1425,7 @@ function App() {
           status,
           recordedAt,
           automatic: false,
+          ...(rewardAmount === undefined ? {} : { rewardAmount }),
         })
         return true
       })
@@ -1475,6 +1438,7 @@ function App() {
             status: existing.data().status,
             recordedAt: existing.data().recordedAt,
             automatic: existing.data().automatic === true,
+            rewardAmount: existing.data().rewardAmount,
           }])
         }
         return
@@ -1484,13 +1448,14 @@ function App() {
         status,
         recordedAt,
         automatic: false,
+        ...(rewardAmount === undefined ? {} : { rewardAmount }),
       }]
       setLogs(updatedLogs)
       setCheckinConfirmation({
         status,
         automatic: false,
         automaticCount: 0,
-        coinDelta: status === 'controlled' ? 40 : -Math.min(coins.balance, 20),
+        coinDelta: status === 'controlled' ? rewardAmount : -Math.min(coins.balance, 20),
       })
       const nextRun = controlledRun(updatedLogs, today)
       if (status === 'controlled' && nextRun >= 7 && nextRun % 7 === 0 && nextRun > previousRun) {
@@ -1627,6 +1592,7 @@ function App() {
             <>
               <button aria-current={view === 'streaks' ? 'page' : undefined} aria-label="Streak" className={view === 'streaks' ? 'nav-active' : ''} onClick={() => setView('streaks')} type="button"><Flame className="nav-icon" size={16} /><span className="nav-label">Streak</span></button>
               <button aria-current={view === 'coins' ? 'page' : undefined} aria-label="Super coins" className={view === 'coins' ? 'nav-active' : ''} onClick={() => setView('coins')} type="button"><Coins className="nav-icon" size={16} /><span className="nav-label">Super coins</span></button>
+              <button aria-current={view === 'rewards' ? 'page' : undefined} aria-label="Rewards" className={view === 'rewards' ? 'nav-active' : ''} onClick={openRewards} type="button"><Gift className="nav-icon" size={16} /><span className="nav-label">Rewards</span></button>
             </>
           )}
         </nav>
@@ -1718,16 +1684,15 @@ function App() {
         />
       ) : view === 'rewards' ? (
         <RewardsPage
-          balance={coins.balance}
+          coins={coins}
           displayName={displayName}
-          focus={rewardFocus}
           now={clock.getTime()}
           onBack={closeRewards}
         />
       ) : view === 'streaks' ? (
         <StreakPage coins={coins} displayName={displayName} logs={logs} today={today} onBack={() => setView('home')} onCoinsClick={() => setView('coins')} />
       ) : view === 'coins' ? (
-        <CoinsPage coins={coins} now={clock.getTime()} onBack={() => setView('streaks')} onOpenRewards={openRewards} />
+        <CoinsPage coins={coins} onBack={() => setView('streaks')} />
       ) : view === 'profile' ? (
         <ProfilePage
           onBack={() => setView('home')}
@@ -1805,13 +1770,6 @@ function App() {
               </button>
             </div>
           </section>
-
-          <HomeRewardCard
-            balance={coins.balance}
-            displayName={displayName}
-            now={clock.getTime()}
-            onOpenRewards={openRewards}
-          />
 
           <section className={`promise-card ${promiseAccepted ? 'promise-complete' : ''}`}>
             <div className="promise-icon">{promiseAccepted ? <CheckCircle2 size={25} /> : <ShieldCheck size={25} />}</div>
